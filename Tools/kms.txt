@@ -1,10 +1,9 @@
 // ==UserScript==
-// @name         KuroMS Helper v5
-// @namespace    http://tampermonkey.net/
-// @version      5.4
-// @description  Ultra-compact glassmorphism floating hotkey window for play.playkuro.com with F1-F5 hotkeys and live Public IP + Country Code display
+// @name         KuroMS Helper v6
+// @namespace    https://play.playkuro.com/
+// @version      6.0
+// @description  Compact glassmorphism helper for play.playkuro.com with F1-F5 macros, F7 Auto Solo Bot (Map Box + Trade Box + N), and Public IP
 // @match        https://play.playkuro.com/*
-// @all-frames   true
 // @grant        GM_xmlhttpRequest
 // @connect      api.country.is
 // @connect      ipwho.is
@@ -20,8 +19,45 @@
     const existing = document.getElementById('kuroms-hotkey-window');
     if (existing) existing.remove();
 
+    const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
+    const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
+
+    const DEFAULT_MINIMAP_BOX = { x: 24, y: 155, w: 195, h: 52 };
+    const DEFAULT_CLICK_BOX = { x: 300, y: 300, w: 70, h: 32 };
+
     const POT_INTERVAL_SECONDS = 300; // 5:00
     const Y_INTERVAL_SECONDS = 120;   // 2:00
+
+    const SCAN_INTERVAL_MS = 120;
+    const WAIT_BEFORE_KEY_MS = 5000;
+    const DIRECT_TOP_OFFSET_PX = 87;
+
+    function loadBox(key, fallback) {
+        try {
+            const raw = localStorage.getItem(key);
+            if (!raw) return { ...fallback };
+            const parsed = JSON.parse(raw);
+            return {
+                x: Number.isFinite(parsed.x) ? parsed.x : fallback.x,
+                y: Number.isFinite(parsed.y) ? parsed.y : fallback.y,
+                w: Math.max(16, Number.isFinite(parsed.w) ? parsed.w : fallback.w),
+                h: Math.max(16, Number.isFinite(parsed.h) ? parsed.h : fallback.h)
+            };
+        } catch {
+            return { ...fallback };
+        }
+    }
+
+    function saveBox(key, b) {
+        try {
+            localStorage.setItem(key, JSON.stringify(b));
+        } catch {
+            // ignore storage errors
+        }
+    }
+
+    let minimapBox = loadBox(MINIMAP_STORAGE_KEY, DEFAULT_MINIMAP_BOX);
+    let clickBox = loadBox(CLICK_STORAGE_KEY, DEFAULT_CLICK_BOX);
 
     const state = {
         xHold: false,
@@ -31,6 +67,8 @@
         potSecondsLeft: POT_INTERVAL_SECONDS,
         yAuto: false,
         ySecondsLeft: Y_INTERVAL_SECONDS,
+        soloBot: false,
+        soloStatus: 'Disabled',
         collapsed: false,
         ipText: 'Checking...'
     };
@@ -42,8 +80,17 @@
         buffDoneTimeout: null,
         potTickInterval: null,
         yTickInterval: null,
-        ySecondTimeout: null
+        ySecondTimeout: null,
+        scanInterval: null,
+        pendingKeyTimer: null
     };
+
+    let firedOnce = false;
+    let sequenceRunning = false;
+    let stream = null;
+    let video = null;
+    let capCanvas = null;
+    let capCtx = null;
 
     const keys = {
         x: { key: 'x', code: 'KeyX', keyCode: 88, which: 88, bubbles: true, cancelable: true },
@@ -51,7 +98,8 @@
         a: { key: 'a', code: 'KeyA', keyCode: 65, which: 65, bubbles: true, cancelable: true },
         s: { key: 's', code: 'KeyS', keyCode: 83, which: 83, bubbles: true, cancelable: true },
         pageDown: { key: 'PageDown', code: 'PageDown', keyCode: 34, which: 34, bubbles: true, cancelable: true },
-        y: { key: 'y', code: 'KeyY', keyCode: 89, which: 89, bubbles: true, cancelable: true }
+        y: { key: 'y', code: 'KeyY', keyCode: 89, which: 89, bubbles: true, cancelable: true },
+        n: { key: 'n', code: 'KeyN', keyCode: 78, which: 78, charCode: 110, bubbles: true, cancelable: true }
     };
 
     function dispatchKey(keyConfig, type, repeat = false) {
@@ -73,7 +121,7 @@
         return `${mins}:${secs.toString().padStart(2, '0')}`;
     }
 
-    // --- Ultra-Compact Glassmorphism UI Construction ---
+    // --- Compact Glassmorphism UI Construction ---
     const box = document.createElement('div');
     box.id = 'kuroms-hotkey-window';
     box.style.cssText = [
@@ -81,7 +129,7 @@
         'top: 12px',
         'right: 12px',
         'z-index: 2147483647',
-        'width: 194px',
+        'width: 214px',
         'border-radius: 8px',
         'background: linear-gradient(145deg, rgba(35, 25, 72, 0.76), rgba(16, 12, 38, 0.84))',
         'backdrop-filter: blur(12px)',
@@ -117,7 +165,7 @@
     ].join(';');
 
     const titleText = document.createElement('span');
-    titleText.textContent = 'KuroMS Helper v5';
+    titleText.textContent = 'KuroMS Helper v6';
     titleText.style.cssText = [
         'font-size: 9.5px',
         'font-weight: 700',
@@ -274,6 +322,34 @@
         }
     }
 
+    function setPotAuto(enabled) {
+        if (state.potAuto === enabled) {
+            if (!enabled) {
+                state.potSecondsLeft = POT_INTERVAL_SECONDS;
+            }
+            return;
+        }
+        state.potAuto = enabled;
+        if (enabled) {
+            tapKey(keys.pageDown);
+            state.potSecondsLeft = POT_INTERVAL_SECONDS;
+            timers.potTickInterval = setInterval(() => {
+                if (!state.potAuto) return;
+                state.potSecondsLeft -= 1;
+
+                if (state.potSecondsLeft <= 0) {
+                    tapKey(keys.pageDown);
+                    state.potSecondsLeft = POT_INTERVAL_SECONDS;
+                }
+                refreshUI();
+            }, 1000);
+        } else {
+            clearInterval(timers.potTickInterval);
+            timers.potTickInterval = null;
+            state.potSecondsLeft = POT_INTERVAL_SECONDS;
+        }
+    }
+
     function toggleXHold() {
         const nextState = !state.xHold;
         if (nextState) {
@@ -309,25 +385,7 @@
     }
 
     function togglePotAuto() {
-        state.potAuto = !state.potAuto;
-        if (state.potAuto) {
-            tapKey(keys.pageDown);
-            state.potSecondsLeft = POT_INTERVAL_SECONDS;
-            timers.potTickInterval = setInterval(() => {
-                if (!state.potAuto) return;
-                state.potSecondsLeft -= 1;
-
-                if (state.potSecondsLeft <= 0) {
-                    tapKey(keys.pageDown);
-                    state.potSecondsLeft = POT_INTERVAL_SECONDS;
-                }
-                refreshUI();
-            }, 1000);
-        } else {
-            clearInterval(timers.potTickInterval);
-            timers.potTickInterval = null;
-            state.potSecondsLeft = POT_INTERVAL_SECONDS;
-        }
+        setPotAuto(!state.potAuto);
         refreshUI();
     }
 
@@ -364,13 +422,447 @@
         refreshUI();
     }
 
+    // --- F7 Auto Solo Bot (Map Box + Trade Box + 5s -> N -> Auto Stop F1 & F4) ---
+    function clickCenterOfBoxOnce(b) {
+        const cx = Math.round(b.x + b.w / 2);
+        const cy = Math.round(b.y + b.h / 2);
+
+        const prevHudDisp = box.style.display;
+        const prevMapDisp = mapOverlay.el.style.display;
+        const prevClickDisp = clickOverlay.el.style.display;
+        box.style.display = 'none';
+        mapOverlay.el.style.display = 'none';
+        clickOverlay.el.style.display = 'none';
+
+        const target = document.elementFromPoint(cx, cy);
+
+        box.style.display = prevHudDisp;
+        mapOverlay.el.style.display = prevMapDisp;
+        clickOverlay.el.style.display = prevClickDisp;
+
+        const el = target || document.body;
+        const opts = {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+            clientX: cx,
+            clientY: cy,
+            button: 0,
+            buttons: 1
+        };
+
+        el.dispatchEvent(new PointerEvent('pointerdown', opts));
+        el.dispatchEvent(new MouseEvent('mousedown', opts));
+        el.dispatchEvent(new PointerEvent('pointerup', { ...opts, buttons: 0 }));
+        el.dispatchEvent(new MouseEvent('mouseup', { ...opts, buttons: 0 }));
+        el.dispatchEvent(new MouseEvent('click', { ...opts, buttons: 0 }));
+
+        if (typeof el.click === 'function') {
+            el.click();
+        }
+    }
+
+    function pressNOnce() {
+        const active = document.activeElement && document.activeElement !== document.body
+            ? document.activeElement
+            : window;
+
+        active.dispatchEvent(new KeyboardEvent('keydown', { ...keys.n, view: window }));
+        active.dispatchEvent(new KeyboardEvent('keypress', { ...keys.n, view: window }));
+        active.dispatchEvent(new KeyboardEvent('keyup', { ...keys.n, view: window }));
+
+        if (active !== window) {
+            window.dispatchEvent(new KeyboardEvent('keydown', { ...keys.n, view: window }));
+            window.dispatchEvent(new KeyboardEvent('keyup', { ...keys.n, view: window }));
+        }
+    }
+
+    function isYellow(r, g, b) {
+        return r >= 195 && g >= 170 && b <= 115;
+    }
+
+    function isRed(r, g, b) {
+        return r >= 175 && g <= 95 && b <= 95;
+    }
+
+    function countBlobs(mask, width, height, mergeRadius, minArea) {
+        const visited = new Uint8Array(width * height);
+        let count = 0;
+
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const idx = y * width + x;
+                if (!mask[idx] || visited[idx]) continue;
+
+                let area = 0;
+                const queue = [[x, y]];
+                visited[idx] = 1;
+
+                while (queue.length > 0) {
+                    const [cx, cy] = queue.pop();
+                    area++;
+
+                    for (let dy = -mergeRadius; dy <= mergeRadius; dy++) {
+                        const ny = cy + dy;
+                        if (ny < 0 || ny >= height) continue;
+                        for (let dx = -mergeRadius; dx <= mergeRadius; dx++) {
+                            const nx = cx + dx;
+                            if (nx < 0 || nx >= width) continue;
+                            const nIdx = ny * width + nx;
+                            if (mask[nIdx] && !visited[nIdx]) {
+                                visited[nIdx] = 1;
+                                queue.push([nx, ny]);
+                            }
+                        }
+                    }
+                }
+
+                if (area >= minArea) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    function analyzeMinimap(imageData) {
+        const { width, height, data } = imageData;
+        const total = width * height;
+        const yellowMask = new Uint8Array(total);
+        const redMask = new Uint8Array(total);
+
+        for (let i = 0, p = 0; i < total; i++, p += 4) {
+            const r = data[p];
+            const g = data[p + 1];
+            const b = data[p + 2];
+            if (isYellow(r, g, b)) yellowMask[i] = 1;
+            if (isRed(r, g, b)) redMask[i] = 1;
+        }
+
+        const nearYellow = new Uint8Array(total);
+        const pad = 10;
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                if (!yellowMask[y * width + x]) continue;
+                for (let dy = -pad; dy <= pad; dy++) {
+                    const ny = y + dy;
+                    if (ny < 0 || ny >= height) continue;
+                    for (let dx = -pad; dx <= pad; dx++) {
+                        const nx = x + dx;
+                        if (nx < 0 || nx >= width) continue;
+                        nearYellow[ny * width + nx] = 1;
+                    }
+                }
+            }
+        }
+
+        const enemyRedMask = new Uint8Array(total);
+        for (let i = 0; i < total; i++) {
+            if (redMask[i] && !nearYellow[i]) {
+                enemyRedMask[i] = 1;
+            }
+        }
+
+        const meCount = countBlobs(yellowMask, width, height, 2, 5);
+        const enemyCount = countBlobs(enemyRedMask, width, height, 4, 6);
+        return { meCount, enemyCount };
+    }
+
+    function stopSoloBot(enabledState = false, statusText = 'Disabled', keepTimer = false) {
+        if (!keepTimer && timers.pendingKeyTimer) {
+            clearTimeout(timers.pendingKeyTimer);
+            timers.pendingKeyTimer = null;
+            sequenceRunning = false;
+        }
+        if (timers.scanInterval) {
+            clearInterval(timers.scanInterval);
+            timers.scanInterval = null;
+        }
+        if (stream) {
+            stream.getTracks().forEach((t) => t.stop());
+            stream = null;
+        }
+        state.soloBot = enabledState;
+        state.soloStatus = statusText;
+        refreshUI();
+    }
+
+    async function startSoloBot() {
+        try {
+            firedOnce = false;
+            sequenceRunning = false;
+            if (timers.pendingKeyTimer) {
+                clearTimeout(timers.pendingKeyTimer);
+                timers.pendingKeyTimer = null;
+            }
+
+            stream = await navigator.mediaDevices.getDisplayMedia({
+                video: { frameRate: 15 },
+                audio: false
+            });
+            video = document.createElement('video');
+            video.srcObject = stream;
+            video.muted = true;
+            await video.play();
+
+            capCanvas = document.createElement('canvas');
+            capCtx = capCanvas.getContext('2d', { willReadFrequently: true });
+
+            state.soloBot = true;
+            state.soloStatus = 'Enabled';
+            timers.scanInterval = setInterval(scanOnce, SCAN_INTERVAL_MS);
+            refreshUI();
+        } catch (err) {
+            stopSoloBot(false, 'Disabled');
+            console.error('[KuroMS Helper v6] Capture failed:', err);
+        }
+    }
+
+    function toggleSoloBot() {
+        if (state.soloBot || sequenceRunning || timers.pendingKeyTimer || timers.scanInterval || stream) {
+            stopSoloBot(false, 'Disabled');
+        } else {
+            startSoloBot();
+        }
+    }
+
+    function scanOnce() {
+        if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+
+        const vw = Math.max(1, window.innerWidth);
+        const scale = video.videoWidth / vw;
+
+        const sx = Math.max(0, Math.floor(minimapBox.x * scale));
+        const sy = Math.max(0, Math.floor(minimapBox.y * scale + DIRECT_TOP_OFFSET_PX));
+        const sw = Math.max(1, Math.min(video.videoWidth - sx, Math.floor(minimapBox.w * scale)));
+        const sh = Math.max(1, Math.min(video.videoHeight - sy, Math.floor(minimapBox.h * scale)));
+
+        capCanvas.width = sw;
+        capCanvas.height = sh;
+        capCtx.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
+
+        previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+        previewCtx.drawImage(capCanvas, 0, 0, previewCanvas.width, previewCanvas.height);
+
+        const imgData = capCtx.getImageData(0, 0, sw, sh);
+        const { enemyCount } = analyzeMinimap(imgData);
+
+        if (!firedOnce && !sequenceRunning && enemyCount > 0) {
+            firedOnce = true;
+            sequenceRunning = true;
+
+            clickCenterOfBoxOnce(clickBox);
+
+            if (timers.scanInterval) {
+                clearInterval(timers.scanInterval);
+                timers.scanInterval = null;
+            }
+            state.soloStatus = '5s -> N';
+            refreshUI();
+
+            timers.pendingKeyTimer = setTimeout(() => {
+                timers.pendingKeyTimer = null;
+                pressNOnce();
+                setXHold(false);
+                setPotAuto(false);
+                sequenceRunning = false;
+                stopSoloBot(false, 'Disabled', true);
+            }, WAIT_BEFORE_KEY_MS);
+        }
+    }
+
+    // --- Rows F1 to F5 & F7 ---
     const statusX = createStatusRow('F1 Auto MT', toggleXHold);
     const statusC = createStatusRow('F2 Auto ST', toggleCHold);
     const statusBuff = createStatusRow('F3 Auto Buff', triggerBuffOnce);
     const statusPot = createStatusRow('F4 Auto MA POT', togglePotAuto);
     const statusY = createStatusRow('F5 Auto Storage/AFK Fishing', toggleYAuto);
+    const statusSolo = createStatusRow('F7 Auto Solo Bot', toggleSoloBot);
 
-    // --- Public IP & Country Bar Below F5 ---
+    // --- Map Box & Trade Box Action Buttons + Capture Preview Below F7 ---
+    const botControlsWrap = document.createElement('div');
+    botControlsWrap.style.cssText = [
+        'display: flex',
+        'flex-direction: column',
+        'gap: 2.5px',
+        'padding: 3px 4px',
+        'border-radius: 5px',
+        'background: rgba(255, 255, 255, 0.04)',
+        'border: 1px solid rgba(255, 255, 255, 0.09)'
+    ].join(';');
+
+    const boxBtnRow = document.createElement('div');
+    boxBtnRow.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 3px;';
+
+    function makeMiniActionBtn(label, accentBg) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = label;
+        btn.style.cssText = [
+            'cursor: pointer',
+            `background: ${accentBg}`,
+            'color: #ffffff',
+            'border: 1px solid rgba(255, 255, 255, 0.16)',
+            'border-radius: 4px',
+            'padding: 2px 4px',
+            'font-size: 8px',
+            'font-weight: 700',
+            'white-space: nowrap',
+            'transition: filter 0.15s ease, transform 0.1s ease'
+        ].join(';');
+        btn.addEventListener('mousedown', (e) => {
+            e.stopPropagation();
+            btn.style.transform = 'scale(0.96)';
+        });
+        btn.addEventListener('mouseup', () => {
+            btn.style.transform = 'scale(1)';
+        });
+        btn.addEventListener('mouseleave', () => {
+            btn.style.transform = 'scale(1)';
+        });
+        return btn;
+    }
+
+    const selectMapBtn = makeMiniActionBtn('Map Box', 'rgba(13, 148, 136, 0.35)');
+    const selectTradeBtn = makeMiniActionBtn('Trade Box', 'rgba(255, 138, 61, 0.32)');
+
+    boxBtnRow.appendChild(selectMapBtn);
+    boxBtnRow.appendChild(selectTradeBtn);
+
+    const previewCanvas = document.createElement('canvas');
+    previewCanvas.width = Math.max(24, Math.round(minimapBox.w));
+    previewCanvas.height = Math.max(20, Math.round(minimapBox.h));
+    previewCanvas.style.cssText = [
+        'width: 100%',
+        'height: 36px',
+        'border: 1px solid rgba(255, 255, 255, 0.16)',
+        'border-radius: 4px',
+        'background: rgba(8, 6, 18, 0.85)',
+        'image-rendering: pixelated',
+        'display: block'
+    ].join(';');
+    const previewCtx = previewCanvas.getContext('2d');
+
+    botControlsWrap.appendChild(boxBtnRow);
+    botControlsWrap.appendChild(previewCanvas);
+    innerPanel.appendChild(botControlsWrap);
+
+    // --- Overlays for Map Box & Trade Box ---
+    function createBoxOverlay(borderColor, fillColor, tagText) {
+        const el = document.createElement('div');
+        el.style.cssText = [
+            'position: fixed',
+            'display: none',
+            'z-index: 2147483646',
+            `border: 2px dashed ${borderColor}`,
+            `background: ${fillColor}`,
+            'box-sizing: border-box',
+            'cursor: move',
+            'user-select: none'
+        ].join(';');
+
+        const tag = document.createElement('div');
+        tag.textContent = tagText;
+        tag.style.cssText = [
+            'position: absolute',
+            'top: -17px',
+            'left: 0',
+            `background: ${borderColor}`,
+            'color: #000',
+            'font: bold 9.5px/1.2 monospace',
+            'padding: 1px 4px',
+            'border-radius: 3px',
+            'white-space: nowrap',
+            'pointer-events: none'
+        ].join(';');
+
+        const handle = document.createElement('div');
+        handle.style.cssText = [
+            'position: absolute',
+            'right: -5px',
+            'bottom: -5px',
+            'width: 11px',
+            'height: 11px',
+            `background: ${borderColor}`,
+            'border: 1px solid #000',
+            'border-radius: 2px',
+            'cursor: nwse-resize'
+        ].join(';');
+
+        el.appendChild(tag);
+        el.appendChild(handle);
+        document.body.appendChild(el);
+        return { el, handle };
+    }
+
+    const mapOverlay = createBoxOverlay('#00f5d4', 'rgba(0, 245, 212, 0.12)', 'Minimap • Corner to resize');
+    const clickOverlay = createBoxOverlay('#ffbe7b', 'rgba(255, 190, 123, 0.18)', 'Trade Box • Corner to resize');
+
+    function syncBoxesUI() {
+        mapOverlay.el.style.left = `${Math.round(minimapBox.x)}px`;
+        mapOverlay.el.style.top = `${Math.round(minimapBox.y)}px`;
+        mapOverlay.el.style.width = `${Math.round(minimapBox.w)}px`;
+        mapOverlay.el.style.height = `${Math.round(minimapBox.h)}px`;
+
+        const pw = Math.max(24, Math.round(minimapBox.w));
+        const ph = Math.max(20, Math.round(minimapBox.h));
+        if (previewCanvas.width !== pw || previewCanvas.height !== ph) {
+            previewCanvas.width = pw;
+            previewCanvas.height = ph;
+        }
+
+        clickOverlay.el.style.left = `${Math.round(clickBox.x)}px`;
+        clickOverlay.el.style.top = `${Math.round(clickBox.y)}px`;
+        clickOverlay.el.style.width = `${Math.round(clickBox.w)}px`;
+        clickOverlay.el.style.height = `${Math.round(clickBox.h)}px`;
+    }
+    syncBoxesUI();
+
+    let activeDrag = null;
+
+    mapOverlay.el.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        activeDrag = {
+            target: 'map',
+            mode: e.target === mapOverlay.handle ? 'resize' : 'move',
+            startX: e.clientX,
+            startY: e.clientY,
+            orig: { ...minimapBox }
+        };
+    });
+
+    clickOverlay.el.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        activeDrag = {
+            target: 'click',
+            mode: e.target === clickOverlay.handle ? 'resize' : 'move',
+            startX: e.clientX,
+            startY: e.clientY,
+            orig: { ...clickBox }
+        };
+    });
+
+    selectMapBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const showing = mapOverlay.el.style.display !== 'none';
+        mapOverlay.el.style.display = showing ? 'none' : 'block';
+        selectMapBtn.style.background = showing ? 'rgba(13, 148, 136, 0.35)' : 'rgba(13, 148, 136, 0.72)';
+        selectMapBtn.textContent = showing ? 'Map Box' : 'Done Map';
+        if (showing) saveBox(MINIMAP_STORAGE_KEY, minimapBox);
+    });
+
+    selectTradeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const showing = clickOverlay.el.style.display !== 'none';
+        clickOverlay.el.style.display = showing ? 'none' : 'block';
+        selectTradeBtn.style.background = showing ? 'rgba(255, 138, 61, 0.32)' : 'rgba(255, 138, 61, 0.72)';
+        selectTradeBtn.textContent = showing ? 'Trade Box' : 'Done Trade';
+        if (showing) saveBox(CLICK_STORAGE_KEY, clickBox);
+    });
+
+    // --- Public IP & Country Bar Below F7 Section ---
     const ipRow = document.createElement('div');
     ipRow.title = 'Click to refresh public IP';
     ipRow.style.cssText = [
@@ -498,7 +990,15 @@
     }
 
     function updateHeaderDot() {
-        const anyEnabled = state.xHold || state.cHold || state.yAuto || state.potAuto || state.buffRunning;
+        const anyEnabled =
+            state.xHold ||
+            state.cHold ||
+            state.yAuto ||
+            state.potAuto ||
+            state.buffRunning ||
+            state.soloBot ||
+            sequenceRunning;
+
         if (anyEnabled) {
             accentDot.style.background = 'linear-gradient(135deg, #4ade80, #16a34a)';
             accentDot.style.boxShadow = '0 0 6px rgba(74, 222, 128, 0.9)';
@@ -523,30 +1023,56 @@
             state.yAuto ? formatCountdown(state.ySecondsLeft) : 'Disabled',
             state.yAuto
         );
+        stylePill(statusSolo, state.soloStatus, state.soloBot || sequenceRunning);
     }
 
-    // Drag support on title bar
-    let isDragging = false;
+    // Drag support on title bar & overlay boxes
+    let isDraggingHud = false;
     let offsetX = 0;
     let offsetY = 0;
 
     titleBar.addEventListener('mousedown', (e) => {
         if (e.target === toggleSizeBtn) return;
-        isDragging = true;
+        isDraggingHud = true;
         const rect = box.getBoundingClientRect();
         offsetX = e.clientX - rect.left;
         offsetY = e.clientY - rect.top;
     });
 
     window.addEventListener('mousemove', (e) => {
-        if (!isDragging) return;
-        box.style.left = `${Math.max(0, e.clientX - offsetX)}px`;
-        box.style.top = `${Math.max(0, e.clientY - offsetY)}px`;
-        box.style.right = 'auto';
+        if (isDraggingHud) {
+            box.style.left = `${Math.max(0, e.clientX - offsetX)}px`;
+            box.style.top = `${Math.max(0, e.clientY - offsetY)}px`;
+            box.style.right = 'auto';
+            return;
+        }
+
+        if (!activeDrag) return;
+        const dx = e.clientX - activeDrag.startX;
+        const dy = e.clientY - activeDrag.startY;
+        const boxRef = activeDrag.target === 'map' ? minimapBox : clickBox;
+        const minW = activeDrag.target === 'map' ? 24 : 16;
+        const minH = activeDrag.target === 'map' ? 20 : 16;
+
+        if (activeDrag.mode === 'move') {
+            boxRef.x = Math.max(0, Math.min(window.innerWidth - boxRef.w, activeDrag.orig.x + dx));
+            boxRef.y = Math.max(0, Math.min(window.innerHeight - boxRef.h, activeDrag.orig.y + dy));
+        } else {
+            boxRef.w = Math.max(minW, Math.min(window.innerWidth - boxRef.x, activeDrag.orig.w + dx));
+            boxRef.h = Math.max(minH, Math.min(window.innerHeight - boxRef.y, activeDrag.orig.h + dy));
+        }
+        syncBoxesUI();
     });
 
     window.addEventListener('mouseup', () => {
-        isDragging = false;
+        isDraggingHud = false;
+        if (!activeDrag) return;
+        if (activeDrag.target === 'map') {
+            saveBox(MINIMAP_STORAGE_KEY, minimapBox);
+        } else if (activeDrag.target === 'click') {
+            saveBox(CLICK_STORAGE_KEY, clickBox);
+        }
+        activeDrag = null;
     });
 
     window.addEventListener('keydown', (e) => {
@@ -565,6 +1091,9 @@
         } else if (e.code === 'F5') {
             e.preventDefault();
             toggleYAuto();
+        } else if (e.key === 'F7' || e.code === 'F7') {
+            e.preventDefault();
+            toggleSoloBot();
         }
     });
 
