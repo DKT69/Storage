@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KuroMS Helper v6
 // @namespace    https://play.playkuro.com/
-// @version      6.1
-// @description  Compact glassmorphism helper for play.playkuro.com with F1-F5 macros, F7 Auto Solo Bot (Map Box + Trade Box + N), and Public IP
+// @version      6.2
+// @description  Compact glassmorphism helper for play.playkuro.com with F1-F5 macros, F7 Auto Solo Bot (Enemy > 1 -> 5s -> N -> Stop F1 & F4), and Public IP
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      api.country.is
@@ -422,43 +422,7 @@
         refreshUI();
     }
 
-    // --- F7 Auto Solo Bot (Background Scan + Map Box + Trade Box + 5s -> N -> Auto Stop F1 & F4) ---
-    function clickCenterOfBoxOnce(b) {
-        const cx = Math.round(b.x + b.w / 2);
-        const cy = Math.round(b.y + b.h / 2);
-
-        const prevMapDisp = mapOverlay.el.style.display;
-        const prevClickDisp = clickOverlay.el.style.display;
-        mapOverlay.el.style.display = 'none';
-        clickOverlay.el.style.display = 'none';
-
-        const target = document.elementFromPoint(cx, cy);
-
-        mapOverlay.el.style.display = prevMapDisp;
-        clickOverlay.el.style.display = prevClickDisp;
-
-        const el = target || document.querySelector('canvas') || document.body;
-        const opts = {
-            bubbles: true,
-            cancelable: true,
-            view: window,
-            clientX: cx,
-            clientY: cy,
-            button: 0,
-            buttons: 1
-        };
-
-        el.dispatchEvent(new PointerEvent('pointerdown', opts));
-        el.dispatchEvent(new MouseEvent('mousedown', opts));
-        el.dispatchEvent(new PointerEvent('pointerup', { ...opts, buttons: 0 }));
-        el.dispatchEvent(new MouseEvent('mouseup', { ...opts, buttons: 0 }));
-        el.dispatchEvent(new MouseEvent('click', { ...opts, buttons: 0 }));
-
-        if (typeof el.click === 'function') {
-            el.click();
-        }
-    }
-
+    // --- F7 Auto Solo Bot (Enemy > 1 -> Wait 5s -> Press N -> Stop F1 & F4) ---
     function pressNOnce() {
         const active = document.activeElement && document.activeElement !== document.body
             ? document.activeElement
@@ -663,11 +627,9 @@
         const imgData = capCtx.getImageData(0, 0, sw, sh);
         const { enemyCount } = analyzeMinimap(imgData);
 
-        if (!firedOnce && !sequenceRunning && enemyCount > 0) {
+        if (!firedOnce && !sequenceRunning && enemyCount > 1) {
             firedOnce = true;
             sequenceRunning = true;
-
-            clickCenterOfBoxOnce(clickBox);
 
             if (timers.scanInterval) {
                 clearInterval(timers.scanInterval);
