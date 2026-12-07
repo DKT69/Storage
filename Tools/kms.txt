@@ -1,1147 +1,574 @@
 // ==UserScript==
-
-// @name KuroMS Helper v5
-
-// @namespace http://tampermonkey.net/
-
-// @version 5.4
-
-// @description Ultra-compact glassmorphism floating hotkey window for play.playkuro.com with F1-F5 hotkeys and live Public IP + Country Code display
-
-// @match https://play.playkuro.com/*
-
-// @all-frames true
-
-// @grant GM_xmlhttpRequest
-
-// @connect api.country.is
-
-// @connect ipwho.is
-
+// @name         KuroMS Helper v5
+// @namespace    http://tampermonkey.net/
+// @version      5.4
+// @description  Ultra-compact glassmorphism floating hotkey window for play.playkuro.com with F1-F5 hotkeys and live Public IP + Country Code display
+// @match        https://play.playkuro.com/*
+// @all-frames   true
+// @grant        GM_xmlhttpRequest
+// @connect      api.country.is
+// @connect      ipwho.is
 // ==/UserScript==
 
-
-
 (function () {
-
-'use strict';
-
-
-
-if (window.top !== window.self && document.querySelector('canvas') === null) {
-
-return;
-
-}
-
-
-
-const existing = document.getElementById('kuroms-hotkey-window');
-
-if (existing) existing.remove();
-
-
-
-const POT_INTERVAL_SECONDS = 300; // 5:00
-
-const Y_INTERVAL_SECONDS = 120; // 2:00
-
-
-
-const state = {
-
-xHold: false,
-
-cHold: false,
-
-buffRunning: false,
-
-potAuto: false,
-
-potSecondsLeft: POT_INTERVAL_SECONDS,
-
-yAuto: false,
-
-ySecondsLeft: Y_INTERVAL_SECONDS,
-
-collapsed: false,
-
-ipText: 'Checking...'
-
-};
-
-
-
-const timers = {
-
-xInterval: null,
-
-cInterval: null,
-
-buffSTimeout: null,
-
-buffDoneTimeout: null,
-
-potTickInterval: null,
-
-yTickInterval: null,
-
-ySecondTimeout: null
-
-};
-
-
-
-const keys = {
-
-x: { key: 'x', code: 'KeyX', keyCode: 88, which: 88, bubbles: true, cancelable: true },
-
-c: { key: 'c', code: 'KeyC', keyCode: 67, which: 67, bubbles: true, cancelable: true },
-
-a: { key: 'a', code: 'KeyA', keyCode: 65, which: 65, bubbles: true, cancelable: true },
-
-s: { key: 's', code: 'KeyS', keyCode: 83, which: 83, bubbles: true, cancelable: true },
-
-pageDown: { key: 'PageDown', code: 'PageDown', keyCode: 34, which: 34, bubbles: true, cancelable: true },
-
-y: { key: 'y', code: 'KeyY', keyCode: 89, which: 89, bubbles: true, cancelable: true }
-
-};
-
-
-
-function dispatchKey(keyConfig, type, repeat = false) {
-
-const event = new KeyboardEvent(type, { ...keyConfig, repeat });
-
-const canvas = document.querySelector('canvas');
-
-if (canvas) canvas.dispatchEvent(event);
-
-document.dispatchEvent(event);
-
-window.dispatchEvent(event);
-
-}
-
-
-
-function tapKey(keyConfig) {
-
-dispatchKey(keyConfig, 'keydown', false);
-
-setTimeout(() => dispatchKey(keyConfig, 'keyup', false), 50);
-
-}
-
-
-
-function formatCountdown(totalSeconds) {
-
-const mins = Math.floor(totalSeconds / 60);
-
-const secs = totalSeconds % 60;
-
-return `${mins}:${secs.toString().padStart(2, '0')}`;
-
-}
-
-
-
-// --- Ultra-Compact Glassmorphism UI Construction ---
-
-const box = document.createElement('div');
-
-box.id = 'kuroms-hotkey-window';
-
-box.style.cssText = [
-
-'position: fixed',
-
-'top: 12px',
-
-'right: 12px',
-
-'z-index: 2147483647',
-
-'width: 194px',
-
-'border-radius: 8px',
-
-'background: linear-gradient(145deg, rgba(35, 25, 72, 0.76), rgba(16, 12, 38, 0.84))',
-
-'backdrop-filter: blur(12px)',
-
-'-webkit-backdrop-filter: blur(12px)',
-
-'border: 1px solid rgba(255, 255, 255, 0.22)',
-
-'box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16)',
-
-'font-family: "Segoe UI", Inter, Tahoma, Arial, sans-serif',
-
-'color: #f8fafc',
-
-'user-select: none',
-
-'overflow: hidden'
-
-].join(';');
-
-
-
-const titleBar = document.createElement('div');
-
-titleBar.style.cssText = [
-
-'display: flex',
-
-'align-items: center',
-
-'justify-content: space-between',
-
-'padding: 3.5px 6px',
-
-'background: linear-gradient(90deg, rgba(255, 138, 61, 0.22), rgba(217, 56, 122, 0.22))',
-
-'border-bottom: 1px solid rgba(255, 255, 255, 0.12)',
-
-'cursor: move'
-
-].join(';');
-
-
-
-const titleWrap = document.createElement('div');
-
-titleWrap.style.cssText = 'display: flex; align-items: center; gap: 4px;';
-
-
-
-const accentDot = document.createElement('span');
-
-accentDot.style.cssText = [
-
-'width: 5px',
-
-'height: 5px',
-
-'border-radius: 999px',
-
-'transition: background 0.15s ease, box-shadow 0.15s ease'
-
-].join(';');
-
-
-
-const titleText = document.createElement('span');
-
-titleText.textContent = 'KuroMS Helper v5';
-
-titleText.style.cssText = [
-
-'font-size: 9.5px',
-
-'font-weight: 700',
-
-'letter-spacing: 0.2px',
-
-'color: #ffffff'
-
-].join(';');
-
-
-
-titleWrap.appendChild(accentDot);
-
-titleWrap.appendChild(titleText);
-
-
-
-const toggleSizeBtn = document.createElement('button');
-
-toggleSizeBtn.type = 'button';
-
-toggleSizeBtn.textContent = '-';
-
-toggleSizeBtn.title = 'Collapse or expand';
-
-toggleSizeBtn.style.cssText = [
-
-'width: 13px',
-
-'height: 13px',
-
-'border-radius: 3px',
-
-'border: 1px solid rgba(255, 255, 255, 0.22)',
-
-'background: rgba(255, 255, 255, 0.10)',
-
-'color: #ffffff',
-
-'font-family: Consolas, "Courier New", monospace',
-
-'font-size: 10px',
-
-'font-weight: 700',
-
-'line-height: 1',
-
-'display: flex',
-
-'align-items: center',
-
-'justify-content: center',
-
-'cursor: pointer',
-
-'padding: 0',
-
-'transition: background 0.15s ease'
-
-].join(';');
-
-
-
-toggleSizeBtn.addEventListener('mouseenter', () => {
-
-toggleSizeBtn.style.background = 'linear-gradient(135deg, rgba(255, 154, 60, 0.45), rgba(230, 57, 122, 0.45))';
-
-});
-
-toggleSizeBtn.addEventListener('mouseleave', () => {
-
-toggleSizeBtn.style.background = 'rgba(255, 255, 255, 0.10)';
-
-});
-
-
-
-const innerPanel = document.createElement('div');
-
-innerPanel.style.cssText = [
-
-'padding: 4px 5px 5px',
-
-'display: flex',
-
-'flex-direction: column',
-
-'gap: 2.5px'
-
-].join(';');
-
-
-
-function applyCollapseState() {
-
-innerPanel.style.display = state.collapsed ? 'none' : 'flex';
-
-toggleSizeBtn.textContent = state.collapsed ? '+' : '-';
-
-titleBar.style.borderBottom = state.collapsed
-
-? 'none'
-
-: '1px solid rgba(255, 255, 255, 0.12)';
-
-}
-
-
-
-toggleSizeBtn.addEventListener('click', (e) => {
-
-e.stopPropagation();
-
-state.collapsed = !state.collapsed;
-
-applyCollapseState();
-
-});
-
-
-
-titleBar.appendChild(titleWrap);
-
-titleBar.appendChild(toggleSizeBtn);
-
-
-
-function createStatusRow(labelText, onClick) {
-
-const row = document.createElement('div');
-
-row.style.cssText = [
-
-'display: flex',
-
-'justify-content: space-between',
-
-'align-items: center',
-
-'gap: 4px',
-
-'padding: 2.5px 5px',
-
-'border-radius: 5px',
-
-'background: rgba(255, 255, 255, 0.06)',
-
-'border: 1px solid rgba(255, 255, 255, 0.10)',
-
-'font-size: 8.5px',
-
-'cursor: pointer',
-
-'transition: background 0.15s ease, border-color 0.15s ease'
-
-].join(';');
-
-
-
-row.addEventListener('mouseenter', () => {
-
-row.style.background = 'rgba(255, 255, 255, 0.11)';
-
-row.style.borderColor = 'rgba(255, 255, 255, 0.22)';
-
-});
-
-row.addEventListener('mouseleave', () => {
-
-row.style.background = 'rgba(255, 255, 255, 0.06)';
-
-row.style.borderColor = 'rgba(255, 255, 255, 0.10)';
-
-});
-
-row.addEventListener('click', (e) => {
-
-e.stopPropagation();
-
-onClick();
-
-});
-
-
-
-const left = document.createElement('span');
-
-left.textContent = labelText;
-
-left.style.cssText = 'font-weight: 600; color: rgba(255, 255, 255, 0.90); white-space: nowrap;';
-
-
-
-const right = document.createElement('button');
-
-right.type = 'button';
-
-right.textContent = 'Disabled';
-
-right.style.cssText = [
-
-'padding: 0.5px 4px',
-
-'border-radius: 999px',
-
-'font-size: 8px',
-
-'font-weight: 700',
-
-'font-variant-numeric: tabular-nums',
-
-'flex-shrink: 0',
-
-'cursor: pointer',
-
-'transition: transform 0.1s ease, filter 0.15s ease'
-
-].join(';');
-
-
-
-right.addEventListener('mousedown', (e) => {
-
-e.stopPropagation();
-
-right.style.transform = 'scale(0.95)';
-
-});
-
-right.addEventListener('mouseup', () => {
-
-right.style.transform = 'scale(1)';
-
-});
-
-right.addEventListener('mouseleave', () => {
-
-right.style.transform = 'scale(1)';
-
-});
-
-
-
-row.appendChild(left);
-
-row.appendChild(right);
-
-innerPanel.appendChild(row);
-
-return right;
-
-}
-
-
-
-// --- Macro Controls ---
-
-function setXHold(enabled) {
-
-if (state.xHold === enabled) return;
-
-state.xHold = enabled;
-
-if (enabled) {
-
-dispatchKey(keys.x, 'keydown', false);
-
-timers.xInterval = setInterval(() => dispatchKey(keys.x, 'keydown', true), 50);
-
-} else {
-
-clearInterval(timers.xInterval);
-
-timers.xInterval = null;
-
-dispatchKey(keys.x, 'keyup', false);
-
-}
-
-}
-
-
-
-function setCHold(enabled) {
-
-if (state.cHold === enabled) return;
-
-state.cHold = enabled;
-
-if (enabled) {
-
-dispatchKey(keys.c, 'keydown', false);
-
-timers.cInterval = setInterval(() => dispatchKey(keys.c, 'keydown', true), 50);
-
-} else {
-
-clearInterval(timers.cInterval);
-
-timers.cInterval = null;
-
-dispatchKey(keys.c, 'keyup', false);
-
-}
-
-}
-
-
-
-function toggleXHold() {
-
-const nextState = !state.xHold;
-
-if (nextState) {
-
-setCHold(false);
-
-}
-
-setXHold(nextState);
-
-refreshUI();
-
-}
-
-
-
-function toggleCHold() {
-
-const nextState = !state.cHold;
-
-if (nextState) {
-
-setXHold(false);
-
-}
-
-setCHold(nextState);
-
-refreshUI();
-
-}
-
-
-
-function triggerBuffOnce() {
-
-if (state.buffRunning) return;
-
-state.buffRunning = true;
-
-refreshUI();
-
-
-
-tapKey(keys.a);
-
-
-
-timers.buffSTimeout = setTimeout(() => {
-
-tapKey(keys.s);
-
-timers.buffDoneTimeout = setTimeout(() => {
-
-state.buffRunning = false;
-
-refreshUI();
-
-}, 100);
-
-}, 3500);
-
-}
-
-
-
-function togglePotAuto() {
-
-state.potAuto = !state.potAuto;
-
-if (state.potAuto) {
-
-tapKey(keys.pageDown);
-
-state.potSecondsLeft = POT_INTERVAL_SECONDS;
-
-timers.potTickInterval = setInterval(() => {
-
-if (!state.potAuto) return;
-
-state.potSecondsLeft -= 1;
-
-
-
-if (state.potSecondsLeft <= 0) {
-
-tapKey(keys.pageDown);
-
-state.potSecondsLeft = POT_INTERVAL_SECONDS;
-
-}
-
-refreshUI();
-
-}, 1000);
-
-} else {
-
-clearInterval(timers.potTickInterval);
-
-timers.potTickInterval = null;
-
-state.potSecondsLeft = POT_INTERVAL_SECONDS;
-
-}
-
-refreshUI();
-
-}
-
-
-
-function runYCycle() {
-
-if (!state.yAuto) return;
-
-tapKey(keys.y);
-
-timers.ySecondTimeout = setTimeout(() => {
-
-if (!state.yAuto) return;
-
-tapKey(keys.y);
-
-}, 5000);
-
-}
-
-
-
-function toggleYAuto() {
-
-state.yAuto = !state.yAuto;
-
-if (state.yAuto) {
-
-state.ySecondsLeft = Y_INTERVAL_SECONDS;
-
-timers.yTickInterval = setInterval(() => {
-
-if (!state.yAuto) return;
-
-state.ySecondsLeft -= 1;
-
-
-
-if (state.ySecondsLeft <= 0) {
-
-runYCycle();
-
-state.ySecondsLeft = Y_INTERVAL_SECONDS;
-
-}
-
-refreshUI();
-
-}, 1000);
-
-} else {
-
-clearInterval(timers.yTickInterval);
-
-clearTimeout(timers.ySecondTimeout);
-
-timers.yTickInterval = null;
-
-timers.ySecondTimeout = null;
-
-state.ySecondsLeft = Y_INTERVAL_SECONDS;
-
-}
-
-refreshUI();
-
-}
-
-
-
-const statusX = createStatusRow('F1 Auto MT', toggleXHold);
-
-const statusC = createStatusRow('F2 Auto ST', toggleCHold);
-
-const statusBuff = createStatusRow('F3 Auto Buff', triggerBuffOnce);
-
-const statusPot = createStatusRow('F4 Auto MA POT', togglePotAuto);
-
-const statusY = createStatusRow('F5 Auto Storage/AFK Fishing', toggleYAuto);
-
-
-
-// --- Public IP & Country Bar Below F5 ---
-
-const ipRow = document.createElement('div');
-
-ipRow.title = 'Click to refresh public IP';
-
-ipRow.style.cssText = [
-
-'display: flex',
-
-'align-items: center',
-
-'justify-content: space-between',
-
-'gap: 3px',
-
-'margin-top: 1px',
-
-'padding: 2.5px 5px',
-
-'border-radius: 5px',
-
-'background: linear-gradient(90deg, rgba(255, 138, 61, 0.14), rgba(217, 56, 122, 0.14))',
-
-'border: 1px solid rgba(255, 168, 92, 0.28)',
-
-'font-size: 8px',
-
-'cursor: pointer',
-
-'transition: border-color 0.15s ease, background 0.15s ease'
-
-].join(';');
-
-
-
-ipRow.addEventListener('mouseenter', () => {
-
-ipRow.style.background = 'linear-gradient(90deg, rgba(255, 138, 61, 0.22), rgba(217, 56, 122, 0.22))';
-
-ipRow.style.borderColor = 'rgba(255, 168, 92, 0.50)';
-
-});
-
-ipRow.addEventListener('mouseleave', () => {
-
-ipRow.style.background = 'linear-gradient(90deg, rgba(255, 138, 61, 0.14), rgba(217, 56, 122, 0.14))';
-
-ipRow.style.borderColor = 'rgba(255, 168, 92, 0.28)';
-
-});
-
-
-
-const ipLabel = document.createElement('span');
-
-ipLabel.textContent = 'Public IP:';
-
-ipLabel.style.cssText = 'font-weight: 600; color: rgba(255, 255, 255, 0.78); flex-shrink: 0;';
-
-
-
-const ipValue = document.createElement('span');
-
-ipValue.textContent = state.ipText;
-
-ipValue.style.cssText = [
-
-'font-weight: 700',
-
-'font-variant-numeric: tabular-nums',
-
-'color: #ffbe7b',
-
-'text-align: right',
-
-'overflow: hidden',
-
-'text-overflow: ellipsis',
-
-'white-space: nowrap'
-
-].join(';');
-
-
-
-ipRow.appendChild(ipLabel);
-
-ipRow.appendChild(ipValue);
-
-innerPanel.appendChild(ipRow);
-
-
-
-box.appendChild(titleBar);
-
-box.appendChild(innerPanel);
-
-document.body.appendChild(box);
-
-
-
-function setIpDisplay(text) {
-
-state.ipText = text;
-
-ipValue.textContent = text;
-
-}
-
-
-
-function httpGetJson(url) {
-
-return new Promise((resolve, reject) => {
-
-if (typeof GM_xmlhttpRequest === 'function') {
-
-GM_xmlhttpRequest({
-
-method: 'GET',
-
-url,
-
-timeout: 6000,
-
-onload: (res) => {
-
-try {
-
-resolve(JSON.parse(res.responseText));
-
-} catch (err) {
-
-reject(err);
-
-}
-
-},
-
-onerror: reject,
-
-ontimeout: reject
-
-});
-
-} else {
-
-fetch(url, { cache: 'no-store' })
-
-.then((r) => r.json())
-
-.then(resolve)
-
-.catch(reject);
-
-}
-
-});
-
-}
-
-
-
-async function fetchPublicIpInfo() {
-
-setIpDisplay('Checking...');
-
-try {
-
-const data = await httpGetJson('https://api.country.is/');
-
-if (data && data.ip) {
-
-const cc = data.country ? ` - ${String(data.country).toUpperCase()}` : '';
-
-setIpDisplay(`${data.ip}${cc}`);
-
-return;
-
-}
-
-} catch (_) {
-
-// Fallback below
-
-}
-
-
-
-try {
-
-const data2 = await httpGetJson('https://ipwho.is/');
-
-if (data2 && data2.ip) {
-
-const cc2 = data2.country_code ? ` - ${String(data2.country_code).toUpperCase()}` : '';
-
-setIpDisplay(`${data2.ip}${cc2}`);
-
-return;
-
-}
-
-} catch (_) {
-
-// Fallback failed
-
-}
-
-
-
-setIpDisplay('Unavailable');
-
-}
-
-
-
-ipRow.addEventListener('click', (e) => {
-
-e.stopPropagation();
-
-fetchPublicIpInfo();
-
-});
-
-
-
-function stylePill(el, text, active) {
-
-el.textContent = text;
-
-if (active) {
-
-el.style.background = 'linear-gradient(135deg, rgba(74, 222, 128, 0.25), rgba(34, 197, 94, 0.25))';
-
-el.style.border = '1px solid rgba(74, 222, 128, 0.55)';
-
-el.style.color = '#86efac';
-
-} else {
-
-el.style.background = 'rgba(255, 255, 255, 0.06)';
-
-el.style.border = '1px solid rgba(255, 255, 255, 0.12)';
-
-el.style.color = '#fda4af';
-
-}
-
-}
-
-
-
-function updateHeaderDot() {
-
-const anyEnabled = state.xHold || state.cHold || state.yAuto || state.potAuto || state.buffRunning;
-
-if (anyEnabled) {
-
-accentDot.style.background = 'linear-gradient(135deg, #4ade80, #16a34a)';
-
-accentDot.style.boxShadow = '0 0 6px rgba(74, 222, 128, 0.9)';
-
-} else {
-
-accentDot.style.background = 'linear-gradient(135deg, #ff9a3c, #e6397a)';
-
-accentDot.style.boxShadow = '0 0 6px rgba(255, 120, 90, 0.8)';
-
-}
-
-}
-
-
-
-function refreshUI() {
-
-updateHeaderDot();
-
-stylePill(statusX, state.xHold ? 'Enabled' : 'Disabled', state.xHold);
-
-stylePill(statusC, state.cHold ? 'Enabled' : 'Disabled', state.cHold);
-
-stylePill(statusBuff, state.buffRunning ? 'Running' : 'Ready', state.buffRunning);
-
-stylePill(
-
-statusPot,
-
-state.potAuto ? formatCountdown(state.potSecondsLeft) : 'Disabled',
-
-state.potAuto
-
-);
-
-stylePill(
-
-statusY,
-
-state.yAuto ? formatCountdown(state.ySecondsLeft) : 'Disabled',
-
-state.yAuto
-
-);
-
-}
-
-
-
-// Drag support on title bar
-
-let isDragging = false;
-
-let offsetX = 0;
-
-let offsetY = 0;
-
-
-
-titleBar.addEventListener('mousedown', (e) => {
-
-if (e.target === toggleSizeBtn) return;
-
-isDragging = true;
-
-const rect = box.getBoundingClientRect();
-
-offsetX = e.clientX - rect.left;
-
-offsetY = e.clientY - rect.top;
-
-});
-
-
-
-window.addEventListener('mousemove', (e) => {
-
-if (!isDragging) return;
-
-box.style.left = `${Math.max(0, e.clientX - offsetX)}px`;
-
-box.style.top = `${Math.max(0, e.clientY - offsetY)}px`;
-
-box.style.right = 'auto';
-
-});
-
-
-
-window.addEventListener('mouseup', () => {
-
-isDragging = false;
-
-});
-
-
-
-window.addEventListener('keydown', (e) => {
-
-if (e.code === 'F1') {
-
-e.preventDefault();
-
-toggleXHold();
-
-} else if (e.code === 'F2') {
-
-e.preventDefault();
-
-toggleCHold();
-
-} else if (e.code === 'F3') {
-
-e.preventDefault();
-
-triggerBuffOnce();
-
-} else if (e.code === 'F4') {
-
-e.preventDefault();
-
-togglePotAuto();
-
-} else if (e.code === 'F5') {
-
-e.preventDefault();
-
-toggleYAuto();
-
-}
-
-});
-
-
-
-applyCollapseState();
-
-refreshUI();
-
-fetchPublicIpInfo();
-
+    'use strict';
+
+    if (window.top !== window.self && document.querySelector('canvas') === null) {
+        return;
+    }
+
+    const existing = document.getElementById('kuroms-hotkey-window');
+    if (existing) existing.remove();
+
+    const POT_INTERVAL_SECONDS = 300; // 5:00
+    const Y_INTERVAL_SECONDS = 120;   // 2:00
+
+    const state = {
+        xHold: false,
+        cHold: false,
+        buffRunning: false,
+        potAuto: false,
+        potSecondsLeft: POT_INTERVAL_SECONDS,
+        yAuto: false,
+        ySecondsLeft: Y_INTERVAL_SECONDS,
+        collapsed: false,
+        ipText: 'Checking...'
+    };
+
+    const timers = {
+        xInterval: null,
+        cInterval: null,
+        buffSTimeout: null,
+        buffDoneTimeout: null,
+        potTickInterval: null,
+        yTickInterval: null,
+        ySecondTimeout: null
+    };
+
+    const keys = {
+        x: { key: 'x', code: 'KeyX', keyCode: 88, which: 88, bubbles: true, cancelable: true },
+        c: { key: 'c', code: 'KeyC', keyCode: 67, which: 67, bubbles: true, cancelable: true },
+        a: { key: 'a', code: 'KeyA', keyCode: 65, which: 65, bubbles: true, cancelable: true },
+        s: { key: 's', code: 'KeyS', keyCode: 83, which: 83, bubbles: true, cancelable: true },
+        pageDown: { key: 'PageDown', code: 'PageDown', keyCode: 34, which: 34, bubbles: true, cancelable: true },
+        y: { key: 'y', code: 'KeyY', keyCode: 89, which: 89, bubbles: true, cancelable: true }
+    };
+
+    function dispatchKey(keyConfig, type, repeat = false) {
+        const event = new KeyboardEvent(type, { ...keyConfig, repeat });
+        const canvas = document.querySelector('canvas');
+        if (canvas) canvas.dispatchEvent(event);
+        document.dispatchEvent(event);
+        window.dispatchEvent(event);
+    }
+
+    function tapKey(keyConfig) {
+        dispatchKey(keyConfig, 'keydown', false);
+        setTimeout(() => dispatchKey(keyConfig, 'keyup', false), 50);
+    }
+
+    function formatCountdown(totalSeconds) {
+        const mins = Math.floor(totalSeconds / 60);
+        const secs = totalSeconds % 60;
+        return `${mins}:${secs.toString().padStart(2, '0')}`;
+    }
+
+    // --- Ultra-Compact Glassmorphism UI Construction ---
+    const box = document.createElement('div');
+    box.id = 'kuroms-hotkey-window';
+    box.style.cssText = [
+        'position: fixed',
+        'top: 12px',
+        'right: 12px',
+        'z-index: 2147483647',
+        'width: 194px',
+        'border-radius: 8px',
+        'background: linear-gradient(145deg, rgba(35, 25, 72, 0.76), rgba(16, 12, 38, 0.84))',
+        'backdrop-filter: blur(12px)',
+        '-webkit-backdrop-filter: blur(12px)',
+        'border: 1px solid rgba(255, 255, 255, 0.22)',
+        'box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16)',
+        'font-family: "Segoe UI", Inter, Tahoma, Arial, sans-serif',
+        'color: #f8fafc',
+        'user-select: none',
+        'overflow: hidden'
+    ].join(';');
+
+    const titleBar = document.createElement('div');
+    titleBar.style.cssText = [
+        'display: flex',
+        'align-items: center',
+        'justify-content: space-between',
+        'padding: 3.5px 6px',
+        'background: linear-gradient(90deg, rgba(255, 138, 61, 0.22), rgba(217, 56, 122, 0.22))',
+        'border-bottom: 1px solid rgba(255, 255, 255, 0.12)',
+        'cursor: move'
+    ].join(';');
+
+    const titleWrap = document.createElement('div');
+    titleWrap.style.cssText = 'display: flex; align-items: center; gap: 4px;';
+
+    const accentDot = document.createElement('span');
+    accentDot.style.cssText = [
+        'width: 5px',
+        'height: 5px',
+        'border-radius: 999px',
+        'transition: background 0.15s ease, box-shadow 0.15s ease'
+    ].join(';');
+
+    const titleText = document.createElement('span');
+    titleText.textContent = 'KuroMS Helper v5';
+    titleText.style.cssText = [
+        'font-size: 9.5px',
+        'font-weight: 700',
+        'letter-spacing: 0.2px',
+        'color: #ffffff'
+    ].join(';');
+
+    titleWrap.appendChild(accentDot);
+    titleWrap.appendChild(titleText);
+
+    const toggleSizeBtn = document.createElement('button');
+    toggleSizeBtn.type = 'button';
+    toggleSizeBtn.textContent = '-';
+    toggleSizeBtn.title = 'Collapse or expand';
+    toggleSizeBtn.style.cssText = [
+        'width: 13px',
+        'height: 13px',
+        'border-radius: 3px',
+        'border: 1px solid rgba(255, 255, 255, 0.22)',
+        'background: rgba(255, 255, 255, 0.10)',
+        'color: #ffffff',
+        'font-family: Consolas, "Courier New", monospace',
+        'font-size: 10px',
+        'font-weight: 700',
+        'line-height: 1',
+        'display: flex',
+        'align-items: center',
+        'justify-content: center',
+        'cursor: pointer',
+        'padding: 0',
+        'transition: background 0.15s ease'
+    ].join(';');
+
+    toggleSizeBtn.addEventListener('mouseenter', () => {
+        toggleSizeBtn.style.background = 'linear-gradient(135deg, rgba(255, 154, 60, 0.45), rgba(230, 57, 122, 0.45))';
+    });
+    toggleSizeBtn.addEventListener('mouseleave', () => {
+        toggleSizeBtn.style.background = 'rgba(255, 255, 255, 0.10)';
+    });
+
+    const innerPanel = document.createElement('div');
+    innerPanel.style.cssText = [
+        'padding: 4px 5px 5px',
+        'display: flex',
+        'flex-direction: column',
+        'gap: 2.5px'
+    ].join(';');
+
+    function applyCollapseState() {
+        innerPanel.style.display = state.collapsed ? 'none' : 'flex';
+        toggleSizeBtn.textContent = state.collapsed ? '+' : '-';
+        titleBar.style.borderBottom = state.collapsed
+            ? 'none'
+            : '1px solid rgba(255, 255, 255, 0.12)';
+    }
+
+    toggleSizeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.collapsed = !state.collapsed;
+        applyCollapseState();
+    });
+
+    titleBar.appendChild(titleWrap);
+    titleBar.appendChild(toggleSizeBtn);
+
+    function createStatusRow(labelText, onClick) {
+        const row = document.createElement('div');
+        row.style.cssText = [
+            'display: flex',
+            'justify-content: space-between',
+            'align-items: center',
+            'gap: 4px',
+            'padding: 2.5px 5px',
+            'border-radius: 5px',
+            'background: rgba(255, 255, 255, 0.06)',
+            'border: 1px solid rgba(255, 255, 255, 0.10)',
+            'font-size: 8.5px',
+            'cursor: pointer',
+            'transition: background 0.15s ease, border-color 0.15s ease'
+        ].join(';');
+
+        row.addEventListener('mouseenter', () => {
+            row.style.background = 'rgba(255, 255, 255, 0.11)';
+            row.style.borderColor = 'rgba(255, 255, 255, 0.22)';
+        });
+        row.addEventListener('mouseleave', () => {
+            row.style.background = 'rgba(255, 255, 255, 0.06)';
+            row.style.borderColor = 'rgba(255, 255, 255, 0.10)';
+        });
+        row.addEventListener('click', (e) => {
+            e.stopPropagation();
+            onClick();
+        });
+
+        const left = document.createElement('span');
+        left.textContent = labelText;
+        left.style.cssText = 'font-weight: 600; color: rgba(255, 255, 255, 0.90); white-space: nowrap;';
+
+        const right = document.createElement('button');
+        right.type = 'button';
+        right.textContent = 'Disabled';
+        right.style.cssText = [
+            'padding: 0.5px 4px',
+            'border-radius: 999px',
+            'font-size: 8px',
+            'font-weight: 700',
+            'font-variant-numeric: tabular-nums',
+            'flex-shrink: 0',
+            'cursor: pointer',
+            'transition: transform 0.1s ease, filter 0.15s ease'
+        ].join(';');
+
+        right.addEventListener('mousedown', (e) => {
+            e.stopPropagation();
+            right.style.transform = 'scale(0.95)';
+        });
+        right.addEventListener('mouseup', () => {
+            right.style.transform = 'scale(1)';
+        });
+        right.addEventListener('mouseleave', () => {
+            right.style.transform = 'scale(1)';
+        });
+
+        row.appendChild(left);
+        row.appendChild(right);
+        innerPanel.appendChild(row);
+        return right;
+    }
+
+    // --- Macro Controls ---
+    function setXHold(enabled) {
+        if (state.xHold === enabled) return;
+        state.xHold = enabled;
+        if (enabled) {
+            dispatchKey(keys.x, 'keydown', false);
+            timers.xInterval = setInterval(() => dispatchKey(keys.x, 'keydown', true), 50);
+        } else {
+            clearInterval(timers.xInterval);
+            timers.xInterval = null;
+            dispatchKey(keys.x, 'keyup', false);
+        }
+    }
+
+    function setCHold(enabled) {
+        if (state.cHold === enabled) return;
+        state.cHold = enabled;
+        if (enabled) {
+            dispatchKey(keys.c, 'keydown', false);
+            timers.cInterval = setInterval(() => dispatchKey(keys.c, 'keydown', true), 50);
+        } else {
+            clearInterval(timers.cInterval);
+            timers.cInterval = null;
+            dispatchKey(keys.c, 'keyup', false);
+        }
+    }
+
+    function toggleXHold() {
+        const nextState = !state.xHold;
+        if (nextState) {
+            setCHold(false);
+        }
+        setXHold(nextState);
+        refreshUI();
+    }
+
+    function toggleCHold() {
+        const nextState = !state.cHold;
+        if (nextState) {
+            setXHold(false);
+        }
+        setCHold(nextState);
+        refreshUI();
+    }
+
+    function triggerBuffOnce() {
+        if (state.buffRunning) return;
+        state.buffRunning = true;
+        refreshUI();
+
+        tapKey(keys.a);
+
+        timers.buffSTimeout = setTimeout(() => {
+            tapKey(keys.s);
+            timers.buffDoneTimeout = setTimeout(() => {
+                state.buffRunning = false;
+                refreshUI();
+            }, 100);
+        }, 3500);
+    }
+
+    function togglePotAuto() {
+        state.potAuto = !state.potAuto;
+        if (state.potAuto) {
+            tapKey(keys.pageDown);
+            state.potSecondsLeft = POT_INTERVAL_SECONDS;
+            timers.potTickInterval = setInterval(() => {
+                if (!state.potAuto) return;
+                state.potSecondsLeft -= 1;
+
+                if (state.potSecondsLeft <= 0) {
+                    tapKey(keys.pageDown);
+                    state.potSecondsLeft = POT_INTERVAL_SECONDS;
+                }
+                refreshUI();
+            }, 1000);
+        } else {
+            clearInterval(timers.potTickInterval);
+            timers.potTickInterval = null;
+            state.potSecondsLeft = POT_INTERVAL_SECONDS;
+        }
+        refreshUI();
+    }
+
+    function runYCycle() {
+        if (!state.yAuto) return;
+        tapKey(keys.y);
+        timers.ySecondTimeout = setTimeout(() => {
+            if (!state.yAuto) return;
+            tapKey(keys.y);
+        }, 5000);
+    }
+
+    function toggleYAuto() {
+        state.yAuto = !state.yAuto;
+        if (state.yAuto) {
+            state.ySecondsLeft = Y_INTERVAL_SECONDS;
+            timers.yTickInterval = setInterval(() => {
+                if (!state.yAuto) return;
+                state.ySecondsLeft -= 1;
+
+                if (state.ySecondsLeft <= 0) {
+                    runYCycle();
+                    state.ySecondsLeft = Y_INTERVAL_SECONDS;
+                }
+                refreshUI();
+            }, 1000);
+        } else {
+            clearInterval(timers.yTickInterval);
+            clearTimeout(timers.ySecondTimeout);
+            timers.yTickInterval = null;
+            timers.ySecondTimeout = null;
+            state.ySecondsLeft = Y_INTERVAL_SECONDS;
+        }
+        refreshUI();
+    }
+
+    const statusX = createStatusRow('F1 Auto MT', toggleXHold);
+    const statusC = createStatusRow('F2 Auto ST', toggleCHold);
+    const statusBuff = createStatusRow('F3 Auto Buff', triggerBuffOnce);
+    const statusPot = createStatusRow('F4 Auto MA POT', togglePotAuto);
+    const statusY = createStatusRow('F5 Auto Storage/AFK Fishing', toggleYAuto);
+
+    // --- Public IP & Country Bar Below F5 ---
+    const ipRow = document.createElement('div');
+    ipRow.title = 'Click to refresh public IP';
+    ipRow.style.cssText = [
+        'display: flex',
+        'align-items: center',
+        'justify-content: space-between',
+        'gap: 3px',
+        'margin-top: 1px',
+        'padding: 2.5px 5px',
+        'border-radius: 5px',
+        'background: linear-gradient(90deg, rgba(255, 138, 61, 0.14), rgba(217, 56, 122, 0.14))',
+        'border: 1px solid rgba(255, 168, 92, 0.28)',
+        'font-size: 8px',
+        'cursor: pointer',
+        'transition: border-color 0.15s ease, background 0.15s ease'
+    ].join(';');
+
+    ipRow.addEventListener('mouseenter', () => {
+        ipRow.style.background = 'linear-gradient(90deg, rgba(255, 138, 61, 0.22), rgba(217, 56, 122, 0.22))';
+        ipRow.style.borderColor = 'rgba(255, 168, 92, 0.50)';
+    });
+    ipRow.addEventListener('mouseleave', () => {
+        ipRow.style.background = 'linear-gradient(90deg, rgba(255, 138, 61, 0.14), rgba(217, 56, 122, 0.14))';
+        ipRow.style.borderColor = 'rgba(255, 168, 92, 0.28)';
+    });
+
+    const ipLabel = document.createElement('span');
+    ipLabel.textContent = 'Public IP:';
+    ipLabel.style.cssText = 'font-weight: 600; color: rgba(255, 255, 255, 0.78); flex-shrink: 0;';
+
+    const ipValue = document.createElement('span');
+    ipValue.textContent = state.ipText;
+    ipValue.style.cssText = [
+        'font-weight: 700',
+        'font-variant-numeric: tabular-nums',
+        'color: #ffbe7b',
+        'text-align: right',
+        'overflow: hidden',
+        'text-overflow: ellipsis',
+        'white-space: nowrap'
+    ].join(';');
+
+    ipRow.appendChild(ipLabel);
+    ipRow.appendChild(ipValue);
+    innerPanel.appendChild(ipRow);
+
+    box.appendChild(titleBar);
+    box.appendChild(innerPanel);
+    document.body.appendChild(box);
+
+    function setIpDisplay(text) {
+        state.ipText = text;
+        ipValue.textContent = text;
+    }
+
+    function httpGetJson(url) {
+        return new Promise((resolve, reject) => {
+            if (typeof GM_xmlhttpRequest === 'function') {
+                GM_xmlhttpRequest({
+                    method: 'GET',
+                    url,
+                    timeout: 6000,
+                    onload: (res) => {
+                        try {
+                            resolve(JSON.parse(res.responseText));
+                        } catch (err) {
+                            reject(err);
+                        }
+                    },
+                    onerror: reject,
+                    ontimeout: reject
+                });
+            } else {
+                fetch(url, { cache: 'no-store' })
+                    .then((r) => r.json())
+                    .then(resolve)
+                    .catch(reject);
+            }
+        });
+    }
+
+    async function fetchPublicIpInfo() {
+        setIpDisplay('Checking...');
+        try {
+            const data = await httpGetJson('https://api.country.is/');
+            if (data && data.ip) {
+                const cc = data.country ? ` - ${String(data.country).toUpperCase()}` : '';
+                setIpDisplay(`${data.ip}${cc}`);
+                return;
+            }
+        } catch (_) {
+            // Fallback below
+        }
+
+        try {
+            const data2 = await httpGetJson('https://ipwho.is/');
+            if (data2 && data2.ip) {
+                const cc2 = data2.country_code ? ` - ${String(data2.country_code).toUpperCase()}` : '';
+                setIpDisplay(`${data2.ip}${cc2}`);
+                return;
+            }
+        } catch (_) {
+            // Fallback failed
+        }
+
+        setIpDisplay('Unavailable');
+    }
+
+    ipRow.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fetchPublicIpInfo();
+    });
+
+    function stylePill(el, text, active) {
+        el.textContent = text;
+        if (active) {
+            el.style.background = 'linear-gradient(135deg, rgba(74, 222, 128, 0.25), rgba(34, 197, 94, 0.25))';
+            el.style.border = '1px solid rgba(74, 222, 128, 0.55)';
+            el.style.color = '#86efac';
+        } else {
+            el.style.background = 'rgba(255, 255, 255, 0.06)';
+            el.style.border = '1px solid rgba(255, 255, 255, 0.12)';
+            el.style.color = '#fda4af';
+        }
+    }
+
+    function updateHeaderDot() {
+        const anyEnabled = state.xHold || state.cHold || state.yAuto || state.potAuto || state.buffRunning;
+        if (anyEnabled) {
+            accentDot.style.background = 'linear-gradient(135deg, #4ade80, #16a34a)';
+            accentDot.style.boxShadow = '0 0 6px rgba(74, 222, 128, 0.9)';
+        } else {
+            accentDot.style.background = 'linear-gradient(135deg, #ff9a3c, #e6397a)';
+            accentDot.style.boxShadow = '0 0 6px rgba(255, 120, 90, 0.8)';
+        }
+    }
+
+    function refreshUI() {
+        updateHeaderDot();
+        stylePill(statusX, state.xHold ? 'Enabled' : 'Disabled', state.xHold);
+        stylePill(statusC, state.cHold ? 'Enabled' : 'Disabled', state.cHold);
+        stylePill(statusBuff, state.buffRunning ? 'Running' : 'Ready', state.buffRunning);
+        stylePill(
+            statusPot,
+            state.potAuto ? formatCountdown(state.potSecondsLeft) : 'Disabled',
+            state.potAuto
+        );
+        stylePill(
+            statusY,
+            state.yAuto ? formatCountdown(state.ySecondsLeft) : 'Disabled',
+            state.yAuto
+        );
+    }
+
+    // Drag support on title bar
+    let isDragging = false;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    titleBar.addEventListener('mousedown', (e) => {
+        if (e.target === toggleSizeBtn) return;
+        isDragging = true;
+        const rect = box.getBoundingClientRect();
+        offsetX = e.clientX - rect.left;
+        offsetY = e.clientY - rect.top;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        box.style.left = `${Math.max(0, e.clientX - offsetX)}px`;
+        box.style.top = `${Math.max(0, e.clientY - offsetY)}px`;
+        box.style.right = 'auto';
+    });
+
+    window.addEventListener('mouseup', () => {
+        isDragging = false;
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'F1') {
+            e.preventDefault();
+            toggleXHold();
+        } else if (e.code === 'F2') {
+            e.preventDefault();
+            toggleCHold();
+        } else if (e.code === 'F3') {
+            e.preventDefault();
+            triggerBuffOnce();
+        } else if (e.code === 'F4') {
+            e.preventDefault();
+            togglePotAuto();
+        } else if (e.code === 'F5') {
+            e.preventDefault();
+            toggleYAuto();
+        }
+    });
+
+    applyCollapseState();
+    refreshUI();
+    fetchPublicIpInfo();
 })();
