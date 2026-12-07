@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KuroMS Helper v6
 // @namespace    https://play.playkuro.com/
-// @version      6.0
+// @version      6.1
 // @description  Compact glassmorphism helper for play.playkuro.com with F1-F5 macros, F7 Auto Solo Bot (Map Box + Trade Box + N), and Public IP
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
@@ -422,25 +422,22 @@
         refreshUI();
     }
 
-    // --- F7 Auto Solo Bot (Map Box + Trade Box + 5s -> N -> Auto Stop F1 & F4) ---
+    // --- F7 Auto Solo Bot (Background Scan + Map Box + Trade Box + 5s -> N -> Auto Stop F1 & F4) ---
     function clickCenterOfBoxOnce(b) {
         const cx = Math.round(b.x + b.w / 2);
         const cy = Math.round(b.y + b.h / 2);
 
-        const prevHudDisp = box.style.display;
         const prevMapDisp = mapOverlay.el.style.display;
         const prevClickDisp = clickOverlay.el.style.display;
-        box.style.display = 'none';
         mapOverlay.el.style.display = 'none';
         clickOverlay.el.style.display = 'none';
 
         const target = document.elementFromPoint(cx, cy);
 
-        box.style.display = prevHudDisp;
         mapOverlay.el.style.display = prevMapDisp;
         clickOverlay.el.style.display = prevClickDisp;
 
-        const el = target || document.body;
+        const el = target || document.querySelector('canvas') || document.body;
         const opts = {
             bubbles: true,
             cancelable: true,
@@ -582,6 +579,11 @@
             stream.getTracks().forEach((t) => t.stop());
             stream = null;
         }
+        if (video) {
+            video.pause();
+            video.srcObject = null;
+            video = null;
+        }
         state.soloBot = enabledState;
         state.soloStatus = statusText;
         refreshUI();
@@ -600,9 +602,19 @@
                 video: { frameRate: 15 },
                 audio: false
             });
+
+            stream.getVideoTracks().forEach((track) => {
+                track.addEventListener('ended', () => {
+                    if (!sequenceRunning) {
+                        stopSoloBot(false, 'Disabled');
+                    }
+                });
+            });
+
             video = document.createElement('video');
             video.srcObject = stream;
             video.muted = true;
+            video.playsInline = true;
             await video.play();
 
             capCanvas = document.createElement('canvas');
@@ -627,7 +639,11 @@
     }
 
     function scanOnce() {
-        if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+        if (!video || !capCtx || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+
+        if (video.paused && stream && stream.active) {
+            video.play().catch(() => {});
+        }
 
         const vw = Math.max(1, window.innerWidth);
         const scale = video.videoWidth / vw;
