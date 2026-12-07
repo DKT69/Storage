@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMS Helper v6.1
+// @name         KuroMS Helper v6.2
 // @namespace    http://tampermonkey.net/
-// @version      6.1
-// @description  Ultra-compact glassmorphism floating hotkey window for play.playkuro.com with F1-F6 hotkeys, minimap preview, box overlays, and live Public IP + Country Code display
+// @version      6.2
+// @description  Ultra-compact glassmorphism floating hotkey window for play.playkuro.com with F1-F6 hotkeys, minimap preview, enemy counter, box overlays, and live Public IP + Country Code display
 // @match        https://play.playkuro.com/*
 // @all-frames   true
 // @grant        GM_xmlhttpRequest
@@ -169,7 +169,7 @@
     ].join(';');
 
     const titleText = document.createElement('span');
-    titleText.textContent = 'KuroMS Helper v6.1';
+    titleText.textContent = 'KuroMS Helper v6.2';
     titleText.style.cssText = [
         'font-size: 9.5px',
         'font-weight: 700',
@@ -473,7 +473,7 @@
     const mapOverlay = createBoxOverlay('#00f5d4', 'rgba(0, 245, 212, 0.12)', 'Minimap • Corner to resize');
     const clickOverlay = createBoxOverlay('#f6ad55', 'rgba(246, 173, 85, 0.18)', 'Trade Target • Corner to resize');
 
-    // --- Capture Box Map Preview (Below Controls) ---
+    // --- Capture Box Map Preview & Enemy Count Below ---
     const previewWrap = document.createElement('div');
     previewWrap.style.cssText = [
         'margin-top: 1px',
@@ -482,8 +482,8 @@
         'background: rgba(0, 0, 0, 0.36)',
         'border: 1px solid rgba(255, 255, 255, 0.12)',
         'display: flex',
-        'align-items: center',
-        'justify-content: center'
+        'flex-direction: column',
+        'gap: 2.5px'
     ].join(';');
 
     const previewCanvas = document.createElement('canvas');
@@ -500,7 +500,32 @@
         'display: block'
     ].join(';');
     const previewCtx = previewCanvas.getContext('2d');
+
+    const enemyCountRow = document.createElement('div');
+    enemyCountRow.style.cssText = [
+        'display: flex',
+        'justify-content: space-between',
+        'align-items: center',
+        'padding: 1.5px 4px',
+        'border-radius: 4px',
+        'background: rgba(255, 255, 255, 0.05)',
+        'font-size: 8px',
+        'font-weight: 700'
+    ].join(';');
+
+    const enemyCountLabel = document.createElement('span');
+    enemyCountLabel.textContent = 'Enemy (1-10):';
+    enemyCountLabel.style.cssText = 'color: rgba(255, 255, 255, 0.82);';
+
+    const enemyCountValue = document.createElement('span');
+    enemyCountValue.textContent = '0';
+    enemyCountValue.style.cssText = 'font-variant-numeric: tabular-nums; color: #86efac;';
+
+    enemyCountRow.appendChild(enemyCountLabel);
+    enemyCountRow.appendChild(enemyCountValue);
+
     previewWrap.appendChild(previewCanvas);
+    previewWrap.appendChild(enemyCountRow);
 
     function syncBoxesUI() {
         mapOverlay.el.style.left = `${Math.round(minimapBox.x)}px`;
@@ -817,7 +842,7 @@
             refreshUI();
         } catch (err) {
             stopSoloBotCapture('Blocked');
-            console.error('[KuroMS v6.1] Capture failed:', err);
+            console.error('[KuroMS v6.2] Capture failed:', err);
         }
     }
 
@@ -1065,6 +1090,8 @@
             state.soloBotLabel,
             state.soloBotActive || sequenceRunning
         );
+        enemyCountValue.textContent = String(state.soloBotEnemy);
+        enemyCountValue.style.color = state.soloBotEnemy > 0 ? '#ff6b6b' : '#86efac';
     }
 
     // Drag support on title bar + box overlays
