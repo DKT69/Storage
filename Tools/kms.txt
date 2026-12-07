@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KuroMS Helper v5
 // @namespace    http://tampermonkey.net/
-// @version      5.3
-// @description  Mini glassmorphism floating hotkey window for play.playkuro.com with F1-F5 hotkeys and live Public IP + Country Code display
+// @version      5.4
+// @description  Ultra-compact glassmorphism floating hotkey window for play.playkuro.com with F1-F5 hotkeys and live Public IP + Country Code display
 // @match        https://play.playkuro.com/*
 // @all-frames   true
 // @grant        GM_xmlhttpRequest
@@ -16,6 +16,9 @@
     if (window.top !== window.self && document.querySelector('canvas') === null) {
         return;
     }
+
+    const existing = document.getElementById('kuroms-hotkey-window');
+    if (existing) existing.remove();
 
     const POT_INTERVAL_SECONDS = 300; // 5:00
     const Y_INTERVAL_SECONDS = 120;   // 2:00
@@ -70,21 +73,21 @@
         return `${mins}:${secs.toString().padStart(2, '0')}`;
     }
 
-    // --- Mini Glassmorphism UI Construction ---
+    // --- Ultra-Compact Glassmorphism UI Construction ---
     const box = document.createElement('div');
     box.id = 'kuroms-hotkey-window';
     box.style.cssText = [
         'position: fixed',
-        'top: 16px',
-        'right: 16px',
+        'top: 12px',
+        'right: 12px',
         'z-index: 2147483647',
-        'width: 234px',
-        'border-radius: 10px',
-        'background: linear-gradient(145deg, rgba(35, 25, 72, 0.74), rgba(16, 12, 38, 0.82))',
-        'backdrop-filter: blur(14px)',
-        '-webkit-backdrop-filter: blur(14px)',
+        'width: 194px',
+        'border-radius: 8px',
+        'background: linear-gradient(145deg, rgba(35, 25, 72, 0.76), rgba(16, 12, 38, 0.84))',
+        'backdrop-filter: blur(12px)',
+        '-webkit-backdrop-filter: blur(12px)',
         'border: 1px solid rgba(255, 255, 255, 0.22)',
-        'box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18)',
+        'box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16)',
         'font-family: "Segoe UI", Inter, Tahoma, Arial, sans-serif',
         'color: #f8fafc',
         'user-select: none',
@@ -96,19 +99,19 @@
         'display: flex',
         'align-items: center',
         'justify-content: space-between',
-        'padding: 5px 8px',
+        'padding: 3.5px 6px',
         'background: linear-gradient(90deg, rgba(255, 138, 61, 0.22), rgba(217, 56, 122, 0.22))',
         'border-bottom: 1px solid rgba(255, 255, 255, 0.12)',
         'cursor: move'
     ].join(';');
 
     const titleWrap = document.createElement('div');
-    titleWrap.style.cssText = 'display: flex; align-items: center; gap: 5px;';
+    titleWrap.style.cssText = 'display: flex; align-items: center; gap: 4px;';
 
     const accentDot = document.createElement('span');
     accentDot.style.cssText = [
-        'width: 6px',
-        'height: 6px',
+        'width: 5px',
+        'height: 5px',
         'border-radius: 999px',
         'transition: background 0.15s ease, box-shadow 0.15s ease'
     ].join(';');
@@ -116,7 +119,7 @@
     const titleText = document.createElement('span');
     titleText.textContent = 'KuroMS Helper v5';
     titleText.style.cssText = [
-        'font-size: 10.5px',
+        'font-size: 9.5px',
         'font-weight: 700',
         'letter-spacing: 0.2px',
         'color: #ffffff'
@@ -130,14 +133,14 @@
     toggleSizeBtn.textContent = '-';
     toggleSizeBtn.title = 'Collapse or expand';
     toggleSizeBtn.style.cssText = [
-        'width: 16px',
-        'height: 16px',
-        'border-radius: 4px',
+        'width: 13px',
+        'height: 13px',
+        'border-radius: 3px',
         'border: 1px solid rgba(255, 255, 255, 0.22)',
         'background: rgba(255, 255, 255, 0.10)',
         'color: #ffffff',
         'font-family: Consolas, "Courier New", monospace',
-        'font-size: 12px',
+        'font-size: 10px',
         'font-weight: 700',
         'line-height: 1',
         'display: flex',
@@ -157,10 +160,10 @@
 
     const innerPanel = document.createElement('div');
     innerPanel.style.cssText = [
-        'padding: 5px 6px 6px',
+        'padding: 4px 5px 5px',
         'display: flex',
         'flex-direction: column',
-        'gap: 3.5px'
+        'gap: 2.5px'
     ].join(';');
 
     function applyCollapseState() {
@@ -186,12 +189,12 @@
             'display: flex',
             'justify-content: space-between',
             'align-items: center',
-            'gap: 5px',
-            'padding: 3.5px 6px',
-            'border-radius: 6px',
+            'gap: 4px',
+            'padding: 2.5px 5px',
+            'border-radius: 5px',
             'background: rgba(255, 255, 255, 0.06)',
             'border: 1px solid rgba(255, 255, 255, 0.10)',
-            'font-size: 9.5px',
+            'font-size: 8.5px',
             'cursor: pointer',
             'transition: background 0.15s ease, border-color 0.15s ease'
         ].join(';');
@@ -217,9 +220,9 @@
         right.type = 'button';
         right.textContent = 'Disabled';
         right.style.cssText = [
-            'padding: 1px 5px',
+            'padding: 0.5px 4px',
             'border-radius: 999px',
-            'font-size: 9px',
+            'font-size: 8px',
             'font-weight: 700',
             'font-variant-numeric: tabular-nums',
             'flex-shrink: 0',
@@ -374,13 +377,13 @@
         'display: flex',
         'align-items: center',
         'justify-content: space-between',
-        'gap: 4px',
+        'gap: 3px',
         'margin-top: 1px',
-        'padding: 4px 6px',
-        'border-radius: 6px',
+        'padding: 2.5px 5px',
+        'border-radius: 5px',
         'background: linear-gradient(90deg, rgba(255, 138, 61, 0.14), rgba(217, 56, 122, 0.14))',
         'border: 1px solid rgba(255, 168, 92, 0.28)',
-        'font-size: 9px',
+        'font-size: 8px',
         'cursor: pointer',
         'transition: border-color 0.15s ease, background 0.15s ease'
     ].join(';');
@@ -498,10 +501,10 @@
         const anyEnabled = state.xHold || state.cHold || state.yAuto || state.potAuto || state.buffRunning;
         if (anyEnabled) {
             accentDot.style.background = 'linear-gradient(135deg, #4ade80, #16a34a)';
-            accentDot.style.boxShadow = '0 0 7px rgba(74, 222, 128, 0.9)';
+            accentDot.style.boxShadow = '0 0 6px rgba(74, 222, 128, 0.9)';
         } else {
             accentDot.style.background = 'linear-gradient(135deg, #ff9a3c, #e6397a)';
-            accentDot.style.boxShadow = '0 0 7px rgba(255, 120, 90, 0.8)';
+            accentDot.style.boxShadow = '0 0 6px rgba(255, 120, 90, 0.8)';
         }
     }
 
