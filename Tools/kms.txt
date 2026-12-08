@@ -1,574 +1,1126 @@
 // ==UserScript==
-// @name         KuroMS Helper v5
-// @namespace    http://tampermonkey.net/
-// @version      5.4
-// @description  Ultra-compact glassmorphism floating hotkey window for play.playkuro.com with F1-F5 hotkeys and live Public IP + Country Code display
+// @name         KuroMS Helper v1.5
+// @namespace    https://play.playkuro.com/
+// @version      1.5
 // @match        https://play.playkuro.com/*
-// @all-frames   true
-// @grant        GM_xmlhttpRequest
-// @connect      api.country.is
-// @connect      ipwho.is
+// @grant        none
 // ==/UserScript==
 
 (function () {
     'use strict';
 
-    if (window.top !== window.self && document.querySelector('canvas') === null) {
-        return;
+    const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
+    const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
+
+    const DEFAULT_MINIMAP_BOX = { x: 24, y: 155, w: 195, h: 52 };
+    const DEFAULT_CLICK_BOX = { x: 300, y: 300, w: 70, h: 32 };
+
+    const SCAN_INTERVAL_MS = 120;
+    const WAIT_BEFORE_KEY_MS = 5000;
+    const HOLD_X_PULSE_MS = 80;
+    const HOLD_C_PULSE_MS = 80;
+    const BUFF_STEP_DELAY_MS = 3500;
+    const MA_POT_INTERVAL_SEC = 5 * 60; // 5:00
+    const FISHING_INTERVAL_SEC = 2 * 60; // 2:00
+    const DIRECT_TOP_OFFSET_PX = 120;
+
+    function loadBox(key, fallback) {
+        try {
+            const raw = localStorage.getItem(key);
+            if (!raw) return { ...fallback };
+            const parsed = JSON.parse(raw);
+            return {
+                x: Number.isFinite(parsed.x) ? parsed.x : fallback.x,
+                y: Number.isFinite(parsed.y) ? parsed.y : fallback.y,
+                w: Math.max(16, Number.isFinite(parsed.w) ? parsed.w : fallback.w),
+                h: Math.max(16, Number.isFinite(parsed.h) ? parsed.h : fallback.h)
+            };
+        } catch {
+            return { ...fallback };
+        }
     }
 
-    const existing = document.getElementById('kuroms-hotkey-window');
-    if (existing) existing.remove();
-
-    const POT_INTERVAL_SECONDS = 300; // 5:00
-    const Y_INTERVAL_SECONDS = 120;   // 2:00
-
-    const state = {
-        xHold: false,
-        cHold: false,
-        buffRunning: false,
-        potAuto: false,
-        potSecondsLeft: POT_INTERVAL_SECONDS,
-        yAuto: false,
-        ySecondsLeft: Y_INTERVAL_SECONDS,
-        collapsed: false,
-        ipText: 'Checking...'
-    };
-
-    const timers = {
-        xInterval: null,
-        cInterval: null,
-        buffSTimeout: null,
-        buffDoneTimeout: null,
-        potTickInterval: null,
-        yTickInterval: null,
-        ySecondTimeout: null
-    };
-
-    const keys = {
-        x: { key: 'x', code: 'KeyX', keyCode: 88, which: 88, bubbles: true, cancelable: true },
-        c: { key: 'c', code: 'KeyC', keyCode: 67, which: 67, bubbles: true, cancelable: true },
-        a: { key: 'a', code: 'KeyA', keyCode: 65, which: 65, bubbles: true, cancelable: true },
-        s: { key: 's', code: 'KeyS', keyCode: 83, which: 83, bubbles: true, cancelable: true },
-        pageDown: { key: 'PageDown', code: 'PageDown', keyCode: 34, which: 34, bubbles: true, cancelable: true },
-        y: { key: 'y', code: 'KeyY', keyCode: 89, which: 89, bubbles: true, cancelable: true }
-    };
-
-    function dispatchKey(keyConfig, type, repeat = false) {
-        const event = new KeyboardEvent(type, { ...keyConfig, repeat });
-        const canvas = document.querySelector('canvas');
-        if (canvas) canvas.dispatchEvent(event);
-        document.dispatchEvent(event);
-        window.dispatchEvent(event);
+    function saveBox(key, b) {
+        try {
+            localStorage.setItem(key, JSON.stringify(b));
+        } catch {
+            // ignore storage errors
+        }
     }
 
-    function tapKey(keyConfig) {
-        dispatchKey(keyConfig, 'keydown', false);
-        setTimeout(() => dispatchKey(keyConfig, 'keyup', false), 50);
+    function formatMMSS(totalSeconds) {
+        const safe = Math.max(0, Math.floor(totalSeconds));
+        const mins = Math.floor(safe / 60);
+        const secs = safe % 60;
+        return `${mins}:${String(secs).padStart(2, '0')}`;
     }
 
-    function formatCountdown(totalSeconds) {
-        const mins = Math.floor(totalSeconds / 60);
-        const secs = totalSeconds % 60;
-        return `${mins}:${secs.toString().padStart(2, '0')}`;
-    }
+    let minimapBox = loadBox(MINIMAP_STORAGE_KEY, DEFAULT_MINIMAP_BOX);
+    let clickBox = loadBox(CLICK_STORAGE_KEY, DEFAULT_CLICK_BOX);
 
-    // --- Ultra-Compact Glassmorphism UI Construction ---
-    const box = document.createElement('div');
-    box.id = 'kuroms-hotkey-window';
-    box.style.cssText = [
-        'position: fixed',
-        'top: 12px',
-        'right: 12px',
-        'z-index: 2147483647',
-        'width: 194px',
-        'border-radius: 8px',
-        'background: linear-gradient(145deg, rgba(35, 25, 72, 0.76), rgba(16, 12, 38, 0.84))',
-        'backdrop-filter: blur(12px)',
-        '-webkit-backdrop-filter: blur(12px)',
-        'border: 1px solid rgba(255, 255, 255, 0.22)',
-        'box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16)',
-        'font-family: "Segoe UI", Inter, Tahoma, Arial, sans-serif',
-        'color: #f8fafc',
-        'user-select: none',
-        'overflow: hidden'
+    let autoMtRunning = false;
+    let xHoldTimer = null;
+    let xIsDown = false;
+
+    let autoStRunning = false;
+    let cHoldTimer = null;
+    let cIsDown = false;
+
+    let autoBuffRunning = false;
+    let buffStepTimerA = null;
+    let buffStepTimerS = null;
+
+    let autoMaPotRunning = false;
+    let maPotRemainingSec = MA_POT_INTERVAL_SEC;
+    let maPotTicker = null;
+
+    let autoFishingRunning = false;
+    let fishingRemainingSec = FISHING_INTERVAL_SEC;
+    let fishingTicker = null;
+
+    let soloBotEnabled = false;
+    let mainCollapsed = false;
+    let advancedCollapsed = true; // Starts collapsed (+) on load
+    let firedOnce = false;
+    let sequenceRunning = false;
+    let pendingKeyTimer = null;
+
+    let stream = null;
+    let video = null;
+    let canvas = null;
+    let ctx = null;
+    let timerId = null;
+
+    // --- Single Unified Card (Fixed Size: 238px wide) ---
+    const hud = document.createElement('div');
+    hud.style.cssText = [
+        'position:fixed',
+        'top:180px',
+        'left:220px',
+        'width:238px',
+        'z-index:2147483647',
+        'background:linear-gradient(180deg,#25112b 0%,#160b1d 100%)',
+        'color:#f3e8ff',
+        'border:1px solid rgba(216,180,254,0.22)',
+        'border-radius:10px',
+        'padding:6px',
+        'font:11.5px/1.25 system-ui,-apple-system,sans-serif',
+        'display:flex',
+        'flex-direction:column',
+        'gap:5px',
+        'box-sizing:border-box',
+        'box-shadow:0 6px 18px rgba(0,0,0,0.55)',
+        'cursor:move',
+        'user-select:none'
     ].join(';');
 
-    const titleBar = document.createElement('div');
-    titleBar.style.cssText = [
-        'display: flex',
-        'align-items: center',
-        'justify-content: space-between',
-        'padding: 3.5px 6px',
-        'background: linear-gradient(90deg, rgba(255, 138, 61, 0.22), rgba(217, 56, 122, 0.22))',
-        'border-bottom: 1px solid rgba(255, 255, 255, 0.12)',
-        'cursor: move'
+    // Header Row: Title + Main Collapse Button (- / +)
+    const headerRow = document.createElement('div');
+    headerRow.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'background:rgba(127,29,29,0.28)',
+        'border:1px solid rgba(251,146,60,0.25)',
+        'border-radius:7px',
+        'padding:5px 8px'
     ].join(';');
 
     const titleWrap = document.createElement('div');
-    titleWrap.style.cssText = 'display: flex; align-items: center; gap: 4px;';
+    titleWrap.style.cssText = 'display:flex;align-items:center;gap:6px;font-weight:700;font-size:12px;';
 
-    const accentDot = document.createElement('span');
-    accentDot.style.cssText = [
-        'width: 5px',
-        'height: 5px',
-        'border-radius: 999px',
-        'transition: background 0.15s ease, box-shadow 0.15s ease'
+    const dot = document.createElement('span');
+    dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:#fb7185;display:inline-block;';
+
+    const titleLabel = document.createElement('span');
+    titleLabel.textContent = 'KuroMS Helper v1.5';
+
+    titleWrap.appendChild(dot);
+    titleWrap.appendChild(titleLabel);
+
+    const collapseBtn = document.createElement('button');
+    collapseBtn.textContent = '−';
+    collapseBtn.title = 'Minimize / Expand';
+    collapseBtn.style.cssText = [
+        'cursor:pointer',
+        'width:22px',
+        'height:20px',
+        'border-radius:5px',
+        'border:1px solid rgba(255,255,255,0.22)',
+        'background:rgba(255,255,255,0.08)',
+        'color:#fff',
+        'font:bold 12px/1 monospace',
+        'padding:0'
     ].join(';');
 
-    const titleText = document.createElement('span');
-    titleText.textContent = 'KuroMS Helper v5';
-    titleText.style.cssText = [
-        'font-size: 9.5px',
-        'font-weight: 700',
-        'letter-spacing: 0.2px',
-        'color: #ffffff'
-    ].join(';');
+    headerRow.appendChild(titleWrap);
+    headerRow.appendChild(collapseBtn);
+    hud.appendChild(headerRow);
 
-    titleWrap.appendChild(accentDot);
-    titleWrap.appendChild(titleText);
+    // Main Body Container
+    const bodyWrap = document.createElement('div');
+    bodyWrap.style.cssText = 'display:flex;flex-direction:column;gap:5px;';
+    hud.appendChild(bodyWrap);
 
-    const toggleSizeBtn = document.createElement('button');
-    toggleSizeBtn.type = 'button';
-    toggleSizeBtn.textContent = '-';
-    toggleSizeBtn.title = 'Collapse or expand';
-    toggleSizeBtn.style.cssText = [
-        'width: 13px',
-        'height: 13px',
-        'border-radius: 3px',
-        'border: 1px solid rgba(255, 255, 255, 0.22)',
-        'background: rgba(255, 255, 255, 0.10)',
-        'color: #ffffff',
-        'font-family: Consolas, "Courier New", monospace',
-        'font-size: 10px',
-        'font-weight: 700',
-        'line-height: 1',
-        'display: flex',
-        'align-items: center',
-        'justify-content: center',
-        'cursor: pointer',
-        'padding: 0',
-        'transition: background 0.15s ease'
-    ].join(';');
-
-    toggleSizeBtn.addEventListener('mouseenter', () => {
-        toggleSizeBtn.style.background = 'linear-gradient(135deg, rgba(255, 154, 60, 0.45), rgba(230, 57, 122, 0.45))';
-    });
-    toggleSizeBtn.addEventListener('mouseleave', () => {
-        toggleSizeBtn.style.background = 'rgba(255, 255, 255, 0.10)';
-    });
-
-    const innerPanel = document.createElement('div');
-    innerPanel.style.cssText = [
-        'padding: 4px 5px 5px',
-        'display: flex',
-        'flex-direction: column',
-        'gap: 2.5px'
-    ].join(';');
-
-    function applyCollapseState() {
-        innerPanel.style.display = state.collapsed ? 'none' : 'flex';
-        toggleSizeBtn.textContent = state.collapsed ? '+' : '-';
-        titleBar.style.borderBottom = state.collapsed
-            ? 'none'
-            : '1px solid rgba(255, 255, 255, 0.12)';
-    }
-
-    toggleSizeBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        state.collapsed = !state.collapsed;
-        applyCollapseState();
-    });
-
-    titleBar.appendChild(titleWrap);
-    titleBar.appendChild(toggleSizeBtn);
-
-    function createStatusRow(labelText, onClick) {
+    function makeToggleRow(labelText, initialBadge = 'Disabled') {
         const row = document.createElement('div');
         row.style.cssText = [
-            'display: flex',
-            'justify-content: space-between',
-            'align-items: center',
-            'gap: 4px',
-            'padding: 2.5px 5px',
-            'border-radius: 5px',
-            'background: rgba(255, 255, 255, 0.06)',
-            'border: 1px solid rgba(255, 255, 255, 0.10)',
-            'font-size: 8.5px',
-            'cursor: pointer',
-            'transition: background 0.15s ease, border-color 0.15s ease'
+            'cursor:pointer',
+            'display:flex',
+            'align-items:center',
+            'justify-content:space-between',
+            'background:rgba(255,255,255,0.04)',
+            'border:1px solid rgba(255,255,255,0.12)',
+            'border-radius:7px',
+            'padding:5px 8px'
         ].join(';');
-
-        row.addEventListener('mouseenter', () => {
-            row.style.background = 'rgba(255, 255, 255, 0.11)';
-            row.style.borderColor = 'rgba(255, 255, 255, 0.22)';
-        });
-        row.addEventListener('mouseleave', () => {
-            row.style.background = 'rgba(255, 255, 255, 0.06)';
-            row.style.borderColor = 'rgba(255, 255, 255, 0.10)';
-        });
-        row.addEventListener('click', (e) => {
-            e.stopPropagation();
-            onClick();
-        });
 
         const left = document.createElement('span');
         left.textContent = labelText;
-        left.style.cssText = 'font-weight: 600; color: rgba(255, 255, 255, 0.90); white-space: nowrap;';
+        left.style.cssText = 'font-weight:600;';
 
-        const right = document.createElement('button');
-        right.type = 'button';
-        right.textContent = 'Disabled';
-        right.style.cssText = [
-            'padding: 0.5px 4px',
-            'border-radius: 999px',
-            'font-size: 8px',
-            'font-weight: 700',
-            'font-variant-numeric: tabular-nums',
-            'flex-shrink: 0',
-            'cursor: pointer',
-            'transition: transform 0.1s ease, filter 0.15s ease'
+        const badge = document.createElement('span');
+        badge.textContent = initialBadge;
+        badge.style.cssText = [
+            'font-size:10.5px',
+            'font-weight:700',
+            'font-family:monospace',
+            'padding:2px 8px',
+            'border-radius:999px',
+            'background:rgba(244,114,182,0.16)',
+            'color:#f472b6',
+            'border:1px solid rgba(244,114,182,0.35)'
         ].join(';');
 
-        right.addEventListener('mousedown', (e) => {
-            e.stopPropagation();
-            right.style.transform = 'scale(0.95)';
-        });
-        right.addEventListener('mouseup', () => {
-            right.style.transform = 'scale(1)';
-        });
-        right.addEventListener('mouseleave', () => {
-            right.style.transform = 'scale(1)';
-        });
-
         row.appendChild(left);
-        row.appendChild(right);
-        innerPanel.appendChild(row);
-        return right;
+        row.appendChild(badge);
+        return { row, badge };
     }
 
-    // --- Macro Controls ---
-    function setXHold(enabled) {
-        if (state.xHold === enabled) return;
-        state.xHold = enabled;
-        if (enabled) {
-            dispatchKey(keys.x, 'keydown', false);
-            timers.xInterval = setInterval(() => dispatchKey(keys.x, 'keydown', true), 50);
-        } else {
-            clearInterval(timers.xInterval);
-            timers.xInterval = null;
-            dispatchKey(keys.x, 'keyup', false);
-        }
-    }
+    // Main Panel Rows: F1, F2, F3, F4, F5
+    const autoMtUi = makeToggleRow('(F1) Auto MT', 'Disabled');
+    const autoStUi = makeToggleRow('(F2) Auto ST', 'Disabled');
+    const autoBuffUi = makeToggleRow('(F3) Auto Buff', 'Ready');
+    const autoMaPotUi = makeToggleRow('(F4) Auto MA Pot', 'Disabled');
+    const autoFishingUi = makeToggleRow('(F5) Auto Fishing', 'Disabled');
 
-    function setCHold(enabled) {
-        if (state.cHold === enabled) return;
-        state.cHold = enabled;
-        if (enabled) {
-            dispatchKey(keys.c, 'keydown', false);
-            timers.cInterval = setInterval(() => dispatchKey(keys.c, 'keydown', true), 50);
-        } else {
-            clearInterval(timers.cInterval);
-            timers.cInterval = null;
-            dispatchKey(keys.c, 'keyup', false);
-        }
-    }
+    bodyWrap.appendChild(autoMtUi.row);
+    bodyWrap.appendChild(autoStUi.row);
+    bodyWrap.appendChild(autoBuffUi.row);
+    bodyWrap.appendChild(autoMaPotUi.row);
+    bodyWrap.appendChild(autoFishingUi.row);
 
-    function toggleXHold() {
-        const nextState = !state.xHold;
-        if (nextState) {
-            setCHold(false);
-        }
-        setXHold(nextState);
-        refreshUI();
-    }
-
-    function toggleCHold() {
-        const nextState = !state.cHold;
-        if (nextState) {
-            setXHold(false);
-        }
-        setCHold(nextState);
-        refreshUI();
-    }
-
-    function triggerBuffOnce() {
-        if (state.buffRunning) return;
-        state.buffRunning = true;
-        refreshUI();
-
-        tapKey(keys.a);
-
-        timers.buffSTimeout = setTimeout(() => {
-            tapKey(keys.s);
-            timers.buffDoneTimeout = setTimeout(() => {
-                state.buffRunning = false;
-                refreshUI();
-            }, 100);
-        }, 3500);
-    }
-
-    function togglePotAuto() {
-        state.potAuto = !state.potAuto;
-        if (state.potAuto) {
-            tapKey(keys.pageDown);
-            state.potSecondsLeft = POT_INTERVAL_SECONDS;
-            timers.potTickInterval = setInterval(() => {
-                if (!state.potAuto) return;
-                state.potSecondsLeft -= 1;
-
-                if (state.potSecondsLeft <= 0) {
-                    tapKey(keys.pageDown);
-                    state.potSecondsLeft = POT_INTERVAL_SECONDS;
-                }
-                refreshUI();
-            }, 1000);
-        } else {
-            clearInterval(timers.potTickInterval);
-            timers.potTickInterval = null;
-            state.potSecondsLeft = POT_INTERVAL_SECONDS;
-        }
-        refreshUI();
-    }
-
-    function runYCycle() {
-        if (!state.yAuto) return;
-        tapKey(keys.y);
-        timers.ySecondTimeout = setTimeout(() => {
-            if (!state.yAuto) return;
-            tapKey(keys.y);
-        }, 5000);
-    }
-
-    function toggleYAuto() {
-        state.yAuto = !state.yAuto;
-        if (state.yAuto) {
-            state.ySecondsLeft = Y_INTERVAL_SECONDS;
-            timers.yTickInterval = setInterval(() => {
-                if (!state.yAuto) return;
-                state.ySecondsLeft -= 1;
-
-                if (state.ySecondsLeft <= 0) {
-                    runYCycle();
-                    state.ySecondsLeft = Y_INTERVAL_SECONDS;
-                }
-                refreshUI();
-            }, 1000);
-        } else {
-            clearInterval(timers.yTickInterval);
-            clearTimeout(timers.ySecondTimeout);
-            timers.yTickInterval = null;
-            timers.ySecondTimeout = null;
-            state.ySecondsLeft = Y_INTERVAL_SECONDS;
-        }
-        refreshUI();
-    }
-
-    const statusX = createStatusRow('F1 Auto MT', toggleXHold);
-    const statusC = createStatusRow('F2 Auto ST', toggleCHold);
-    const statusBuff = createStatusRow('F3 Auto Buff', triggerBuffOnce);
-    const statusPot = createStatusRow('F4 Auto MA POT', togglePotAuto);
-    const statusY = createStatusRow('F5 Auto Storage/AFK Fishing', toggleYAuto);
-
-    // --- Public IP & Country Bar Below F5 ---
-    const ipRow = document.createElement('div');
-    ipRow.title = 'Click to refresh public IP';
-    ipRow.style.cssText = [
-        'display: flex',
-        'align-items: center',
-        'justify-content: space-between',
-        'gap: 3px',
-        'margin-top: 1px',
-        'padding: 2.5px 5px',
-        'border-radius: 5px',
-        'background: linear-gradient(90deg, rgba(255, 138, 61, 0.14), rgba(217, 56, 122, 0.14))',
-        'border: 1px solid rgba(255, 168, 92, 0.28)',
-        'font-size: 8px',
-        'cursor: pointer',
-        'transition: border-color 0.15s ease, background 0.15s ease'
+    // Collapsible "Advanced" Category (Starts Collapsed on Load)
+    const advSection = document.createElement('div');
+    advSection.style.cssText = [
+        'display:flex',
+        'flex-direction:column',
+        'gap:5px',
+        'background:rgba(255,255,255,0.025)',
+        'border:1px solid rgba(255,255,255,0.1)',
+        'border-radius:8px',
+        'padding:5px'
     ].join(';');
 
-    ipRow.addEventListener('mouseenter', () => {
-        ipRow.style.background = 'linear-gradient(90deg, rgba(255, 138, 61, 0.22), rgba(217, 56, 122, 0.22))';
-        ipRow.style.borderColor = 'rgba(255, 168, 92, 0.50)';
-    });
-    ipRow.addEventListener('mouseleave', () => {
-        ipRow.style.background = 'linear-gradient(90deg, rgba(255, 138, 61, 0.14), rgba(217, 56, 122, 0.14))';
-        ipRow.style.borderColor = 'rgba(255, 168, 92, 0.28)';
-    });
-
-    const ipLabel = document.createElement('span');
-    ipLabel.textContent = 'Public IP:';
-    ipLabel.style.cssText = 'font-weight: 600; color: rgba(255, 255, 255, 0.78); flex-shrink: 0;';
-
-    const ipValue = document.createElement('span');
-    ipValue.textContent = state.ipText;
-    ipValue.style.cssText = [
-        'font-weight: 700',
-        'font-variant-numeric: tabular-nums',
-        'color: #ffbe7b',
-        'text-align: right',
-        'overflow: hidden',
-        'text-overflow: ellipsis',
-        'white-space: nowrap'
+    const advHeader = document.createElement('div');
+    advHeader.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'padding:1px 3px',
+        'font-size:11px',
+        'font-weight:700',
+        'color:#e9d5ff'
     ].join(';');
 
-    ipRow.appendChild(ipLabel);
-    ipRow.appendChild(ipValue);
-    innerPanel.appendChild(ipRow);
+    const advTitle = document.createElement('span');
+    advTitle.textContent = 'Advanced';
 
-    box.appendChild(titleBar);
-    box.appendChild(innerPanel);
-    document.body.appendChild(box);
+    const advToggleBtn = document.createElement('button');
+    advToggleBtn.textContent = '+';
+    advToggleBtn.title = 'Toggle Advanced';
+    advToggleBtn.style.cssText = [
+        'cursor:pointer',
+        'width:20px',
+        'height:18px',
+        'border-radius:4px',
+        'border:1px solid rgba(255,255,255,0.2)',
+        'background:rgba(255,255,255,0.08)',
+        'color:#fff',
+        'font:bold 11px/1 monospace',
+        'padding:0'
+    ].join(';');
 
-    function setIpDisplay(text) {
-        state.ipText = text;
-        ipValue.textContent = text;
+    advHeader.appendChild(advTitle);
+    advHeader.appendChild(advToggleBtn);
+    advSection.appendChild(advHeader);
+
+    const advBody = document.createElement('div');
+    advBody.style.cssText = 'display:none;flex-direction:column;gap:5px;';
+    advSection.appendChild(advBody);
+
+    // (F6) Solo Bot Row inside Advanced
+    const soloUi = makeToggleRow('(F6) Solo Bot', 'Disabled');
+    soloUi.row.style.padding = '4px 7px';
+    soloUi.row.style.borderRadius = '6px';
+    advBody.appendChild(soloUi.row);
+
+    // Capture Preview Box inside Advanced
+    const previewCanvas = document.createElement('canvas');
+    previewCanvas.width = 214;
+    previewCanvas.height = 72;
+    previewCanvas.style.cssText = [
+        'width:214px',
+        'height:72px',
+        'display:block',
+        'background:#050507',
+        'border:1px solid rgba(255,255,255,0.14)',
+        'border-radius:6px',
+        'image-rendering:pixelated',
+        'box-sizing:border-box'
+    ].join(';');
+    const previewCtx = previewCanvas.getContext('2d');
+    advBody.appendChild(previewCanvas);
+
+    // Enemy Count Row inside Advanced
+    const enemyRow = document.createElement('div');
+    enemyRow.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'background:rgba(255,255,255,0.04)',
+        'border:1px solid rgba(255,255,255,0.12)',
+        'border-radius:6px',
+        'padding:4px 7px'
+    ].join(';');
+
+    const enemyLabel = document.createElement('span');
+    enemyLabel.textContent = 'Enemy count:';
+    enemyLabel.style.cssText = 'font-weight:600;';
+
+    const enemyValue = document.createElement('span');
+    enemyValue.textContent = '0';
+    enemyValue.style.cssText = [
+        'min-width:22px',
+        'text-align:center',
+        'font:bold 11px monospace',
+        'padding:1px 7px',
+        'border-radius:999px',
+        'color:#7CFC00',
+        'background:rgba(124,252,0,0.12)',
+        'border:1px solid rgba(124,252,0,0.3)'
+    ].join(';');
+
+    enemyRow.appendChild(enemyLabel);
+    enemyRow.appendChild(enemyValue);
+    advBody.appendChild(enemyRow);
+
+    // Map Box + Click Box inside Advanced
+    const actionRow = document.createElement('div');
+    actionRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;padding-top:1px;';
+
+    function makeActionBtn(text, bg) {
+        const b = document.createElement('button');
+        b.textContent = text;
+        b.style.cssText = [
+            'cursor:pointer',
+            `background:${bg}`,
+            'color:#fff',
+            'border:none',
+            'border-radius:6px',
+            'padding:5px 6px',
+            'font:bold 11px monospace',
+            'white-space:nowrap'
+        ].join(';');
+        return b;
     }
 
-    function httpGetJson(url) {
-        return new Promise((resolve, reject) => {
-            if (typeof GM_xmlhttpRequest === 'function') {
-                GM_xmlhttpRequest({
-                    method: 'GET',
-                    url,
-                    timeout: 6000,
-                    onload: (res) => {
-                        try {
-                            resolve(JSON.parse(res.responseText));
-                        } catch (err) {
-                            reject(err);
-                        }
-                    },
-                    onerror: reject,
-                    ontimeout: reject
-                });
-            } else {
-                fetch(url, { cache: 'no-store' })
-                    .then((r) => r.json())
-                    .then(resolve)
-                    .catch(reject);
-            }
-        });
+    const selectMapBtn = makeActionBtn('Map Box', '#4a5568');
+    const selectClickBtn = makeActionBtn('Click Box', '#9c4221');
+
+    actionRow.appendChild(selectMapBtn);
+    actionRow.appendChild(selectClickBtn);
+    advBody.appendChild(actionRow);
+
+    bodyWrap.appendChild(advSection);
+    document.body.appendChild(hud);
+
+    function syncHeaderDot() {
+        const anyActive =
+            soloBotEnabled ||
+            autoMtRunning ||
+            autoStRunning ||
+            autoBuffRunning ||
+            autoMaPotRunning ||
+            autoFishingRunning;
+        dot.style.background = anyActive ? '#4ade80' : '#fb7185';
     }
 
-    async function fetchPublicIpInfo() {
-        setIpDisplay('Checking...');
-        try {
-            const data = await httpGetJson('https://api.country.is/');
-            if (data && data.ip) {
-                const cc = data.country ? ` - ${String(data.country).toUpperCase()}` : '';
-                setIpDisplay(`${data.ip}${cc}`);
-                return;
-            }
-        } catch (_) {
-            // Fallback below
-        }
-
-        try {
-            const data2 = await httpGetJson('https://ipwho.is/');
-            if (data2 && data2.ip) {
-                const cc2 = data2.country_code ? ` - ${String(data2.country_code).toUpperCase()}` : '';
-                setIpDisplay(`${data2.ip}${cc2}`);
-                return;
-            }
-        } catch (_) {
-            // Fallback failed
-        }
-
-        setIpDisplay('Unavailable');
-    }
-
-    ipRow.addEventListener('click', (e) => {
-        e.stopPropagation();
-        fetchPublicIpInfo();
-    });
-
-    function stylePill(el, text, active) {
-        el.textContent = text;
+    function setBadgeState(badge, active, textOverride = null) {
+        badge.textContent = textOverride !== null ? textOverride : (active ? 'Running' : 'Disabled');
         if (active) {
-            el.style.background = 'linear-gradient(135deg, rgba(74, 222, 128, 0.25), rgba(34, 197, 94, 0.25))';
-            el.style.border = '1px solid rgba(74, 222, 128, 0.55)';
-            el.style.color = '#86efac';
+            badge.style.color = '#4ade80';
+            badge.style.background = 'rgba(74,222,128,0.16)';
+            badge.style.borderColor = 'rgba(74,222,128,0.35)';
         } else {
-            el.style.background = 'rgba(255, 255, 255, 0.06)';
-            el.style.border = '1px solid rgba(255, 255, 255, 0.12)';
-            el.style.color = '#fda4af';
+            badge.style.color = '#f472b6';
+            badge.style.background = 'rgba(244,114,182,0.16)';
+            badge.style.borderColor = 'rgba(244,114,182,0.35)';
         }
     }
 
-    function updateHeaderDot() {
-        const anyEnabled = state.xHold || state.cHold || state.yAuto || state.potAuto || state.buffRunning;
-        if (anyEnabled) {
-            accentDot.style.background = 'linear-gradient(135deg, #4ade80, #16a34a)';
-            accentDot.style.boxShadow = '0 0 6px rgba(74, 222, 128, 0.9)';
+    function updateEnemyUI(enemyCount = 0) {
+        enemyValue.textContent = String(enemyCount);
+        if (enemyCount > 0) {
+            enemyValue.style.color = '#ff6b6b';
+            enemyValue.style.background = 'rgba(255,107,107,0.16)';
+            enemyValue.style.borderColor = 'rgba(255,107,107,0.4)';
         } else {
-            accentDot.style.background = 'linear-gradient(135deg, #ff9a3c, #e6397a)';
-            accentDot.style.boxShadow = '0 0 6px rgba(255, 120, 90, 0.8)';
+            enemyValue.style.color = '#7CFC00';
+            enemyValue.style.background = 'rgba(124,252,0,0.12)';
+            enemyValue.style.borderColor = 'rgba(124,252,0,0.3)';
         }
     }
 
-    function refreshUI() {
-        updateHeaderDot();
-        stylePill(statusX, state.xHold ? 'Enabled' : 'Disabled', state.xHold);
-        stylePill(statusC, state.cHold ? 'Enabled' : 'Disabled', state.cHold);
-        stylePill(statusBuff, state.buffRunning ? 'Running' : 'Ready', state.buffRunning);
-        stylePill(
-            statusPot,
-            state.potAuto ? formatCountdown(state.potSecondsLeft) : 'Disabled',
-            state.potAuto
-        );
-        stylePill(
-            statusY,
-            state.yAuto ? formatCountdown(state.ySecondsLeft) : 'Disabled',
-            state.yAuto
-        );
+    collapseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        mainCollapsed = !mainCollapsed;
+        bodyWrap.style.display = mainCollapsed ? 'none' : 'flex';
+        collapseBtn.textContent = mainCollapsed ? '+' : '−';
+    });
+
+    advToggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        advancedCollapsed = !advancedCollapsed;
+        advBody.style.display = advancedCollapsed ? 'none' : 'flex';
+        advToggleBtn.textContent = advancedCollapsed ? '+' : '−';
+    });
+
+    // Draggable HUD
+    let hudDrag = null;
+    const interactiveRows = [
+        autoMtUi.row,
+        autoStUi.row,
+        autoBuffUi.row,
+        autoMaPotUi.row,
+        autoFishingUi.row,
+        soloUi.row
+    ];
+    hud.addEventListener('mousedown', (e) => {
+        if (
+            e.target.tagName === 'BUTTON' ||
+            interactiveRows.some((r) => e.target === r || r.contains(e.target))
+        ) {
+            return;
+        }
+        const rect = hud.getBoundingClientRect();
+        hudDrag = {
+            offsetX: e.clientX - rect.left,
+            offsetY: e.clientY - rect.top
+        };
+        e.preventDefault();
+    });
+
+    // --- Key Dispatch Helper ---
+    function dispatchSingleKey(key, code, keyCode, charCode = 0) {
+        const downOpts = {
+            key,
+            code,
+            keyCode,
+            which: keyCode,
+            charCode: 0,
+            repeat: false,
+            bubbles: true,
+            cancelable: true,
+            view: window
+        };
+        const pressOpts = {
+            key,
+            code,
+            keyCode,
+            which: keyCode,
+            charCode,
+            repeat: false,
+            bubbles: true,
+            cancelable: true,
+            view: window
+        };
+        const upOpts = {
+            key,
+            code,
+            keyCode,
+            which: keyCode,
+            charCode: 0,
+            repeat: false,
+            bubbles: true,
+            cancelable: true,
+            view: window
+        };
+
+        const active = document.activeElement && document.activeElement !== document.body
+            ? document.activeElement
+            : window;
+
+        active.dispatchEvent(new KeyboardEvent('keydown', downOpts));
+        if (charCode > 0) {
+            active.dispatchEvent(new KeyboardEvent('keypress', pressOpts));
+        }
+        active.dispatchEvent(new KeyboardEvent('keyup', upOpts));
+
+        if (active !== window) {
+            window.dispatchEvent(new KeyboardEvent('keydown', downOpts));
+            window.dispatchEvent(new KeyboardEvent('keyup', upOpts));
+        }
     }
 
-    // Drag support on title bar
-    let isDragging = false;
-    let offsetX = 0;
-    let offsetY = 0;
+    function dispatchLetterKey(type, letter, code, keyCode, charCode, repeat = false) {
+        const keyOpts = {
+            key: letter,
+            code,
+            keyCode,
+            which: keyCode,
+            charCode: type === 'keypress' ? charCode : 0,
+            repeat,
+            bubbles: true,
+            cancelable: true,
+            view: window
+        };
 
-    titleBar.addEventListener('mousedown', (e) => {
-        if (e.target === toggleSizeBtn) return;
-        isDragging = true;
-        const rect = box.getBoundingClientRect();
-        offsetX = e.clientX - rect.left;
-        offsetY = e.clientY - rect.top;
+        const active = document.activeElement && document.activeElement !== document.body
+            ? document.activeElement
+            : window;
+
+        active.dispatchEvent(new KeyboardEvent(type, keyOpts));
+        if (active !== window) {
+            window.dispatchEvent(new KeyboardEvent(type, keyOpts));
+        }
+    }
+
+    // --- (F1) Auto MT (Hold X) ---
+    function startHoldingX() {
+        if (xHoldTimer) {
+            clearInterval(xHoldTimer);
+            xHoldTimer = null;
+        }
+        xIsDown = true;
+        dispatchLetterKey('keydown', 'x', 'KeyX', 88, 120, false);
+        dispatchLetterKey('keypress', 'x', 'KeyX', 88, 120, false);
+
+        xHoldTimer = setInterval(() => {
+            if (!autoMtRunning) return;
+            dispatchLetterKey('keydown', 'x', 'KeyX', 88, 120, true);
+        }, HOLD_X_PULSE_MS);
+    }
+
+    function stopHoldingX() {
+        if (xHoldTimer) {
+            clearInterval(xHoldTimer);
+            xHoldTimer = null;
+        }
+        if (xIsDown) {
+            xIsDown = false;
+            dispatchLetterKey('keyup', 'x', 'KeyX', 88, 0, false);
+        }
+    }
+
+    function setAutoMt(running, disablePeer = true) {
+        autoMtRunning = Boolean(running);
+        if (autoMtRunning && disablePeer && autoStRunning) {
+            setAutoSt(false, false);
+        }
+        setBadgeState(autoMtUi.badge, autoMtRunning);
+        if (autoMtRunning) {
+            startHoldingX();
+        } else {
+            stopHoldingX();
+        }
+        syncHeaderDot();
+    }
+
+    function toggleAutoMtF1() {
+        setAutoMt(!autoMtRunning, true);
+    }
+
+    autoMtUi.row.addEventListener('click', toggleAutoMtF1);
+
+    // --- (F2) Auto ST (Hold C) ---
+    function startHoldingC() {
+        if (cHoldTimer) {
+            clearInterval(cHoldTimer);
+            cHoldTimer = null;
+        }
+        cIsDown = true;
+        dispatchLetterKey('keydown', 'c', 'KeyC', 67, 99, false);
+        dispatchLetterKey('keypress', 'c', 'KeyC', 67, 99, false);
+
+        cHoldTimer = setInterval(() => {
+            if (!autoStRunning) return;
+            dispatchLetterKey('keydown', 'c', 'KeyC', 67, 99, true);
+        }, HOLD_C_PULSE_MS);
+    }
+
+    function stopHoldingC() {
+        if (cHoldTimer) {
+            clearInterval(cHoldTimer);
+            cHoldTimer = null;
+        }
+        if (cIsDown) {
+            cIsDown = false;
+            dispatchLetterKey('keyup', 'c', 'KeyC', 67, 0, false);
+        }
+    }
+
+    function setAutoSt(running, disablePeer = true) {
+        autoStRunning = Boolean(running);
+        if (autoStRunning && disablePeer && autoMtRunning) {
+            setAutoMt(false, false);
+        }
+        setBadgeState(autoStUi.badge, autoStRunning);
+        if (autoStRunning) {
+            startHoldingC();
+        } else {
+            stopHoldingC();
+        }
+        syncHeaderDot();
+    }
+
+    function toggleAutoStF2() {
+        setAutoSt(!autoStRunning, true);
+    }
+
+    autoStUi.row.addEventListener('click', toggleAutoStF2);
+
+    // --- (F3) Auto Buff (Press A -> wait 3.5s -> Press S -> wait 3.5s -> Ready) ---
+    function clearBuffTimers() {
+        if (buffStepTimerA) {
+            clearTimeout(buffStepTimerA);
+            buffStepTimerA = null;
+        }
+        if (buffStepTimerS) {
+            clearTimeout(buffStepTimerS);
+            buffStepTimerS = null;
+        }
+    }
+
+    function setAutoBuffReady() {
+        clearBuffTimers();
+        autoBuffRunning = false;
+        setBadgeState(autoBuffUi.badge, false, 'Ready');
+        syncHeaderDot();
+    }
+
+    function triggerAutoBuffF3() {
+        if (autoBuffRunning) return;
+        clearBuffTimers();
+        autoBuffRunning = true;
+        setBadgeState(autoBuffUi.badge, true, 'Running');
+        syncHeaderDot();
+
+        dispatchSingleKey('a', 'KeyA', 65, 97);
+
+        buffStepTimerA = setTimeout(() => {
+            buffStepTimerA = null;
+            dispatchSingleKey('s', 'KeyS', 83, 115);
+
+            buffStepTimerS = setTimeout(() => {
+                buffStepTimerS = null;
+                setAutoBuffReady();
+            }, BUFF_STEP_DELAY_MS);
+        }, BUFF_STEP_DELAY_MS);
+    }
+
+    autoBuffUi.row.addEventListener('click', triggerAutoBuffF3);
+
+    // --- (F4) Auto MA Pot (Press PageDown + 5:00 countdown repeat) ---
+    function stopAutoMaPot() {
+        autoMaPotRunning = false;
+        if (maPotTicker) {
+            clearInterval(maPotTicker);
+            maPotTicker = null;
+        }
+        maPotRemainingSec = MA_POT_INTERVAL_SEC;
+        setBadgeState(autoMaPotUi.badge, false, 'Disabled');
+        syncHeaderDot();
+    }
+
+    function startAutoMaPot() {
+        stopAutoMaPot();
+        autoMaPotRunning = true;
+        dispatchSingleKey('PageDown', 'PageDown', 34, 0);
+        maPotRemainingSec = MA_POT_INTERVAL_SEC;
+        setBadgeState(autoMaPotUi.badge, true, formatMMSS(maPotRemainingSec));
+        syncHeaderDot();
+
+        maPotTicker = setInterval(() => {
+            if (!autoMaPotRunning) return;
+            maPotRemainingSec--;
+            if (maPotRemainingSec <= 0) {
+                dispatchSingleKey('PageDown', 'PageDown', 34, 0);
+                maPotRemainingSec = MA_POT_INTERVAL_SEC;
+            }
+            setBadgeState(autoMaPotUi.badge, true, formatMMSS(maPotRemainingSec));
+        }, 1000);
+    }
+
+    function toggleAutoMaPotF4() {
+        if (autoMaPotRunning) {
+            stopAutoMaPot();
+        } else {
+            startAutoMaPot();
+        }
+    }
+
+    autoMaPotUi.row.addEventListener('click', toggleAutoMaPotF4);
+
+    // --- (F5) Auto Fishing (Press Y + 2:00 countdown repeat) ---
+    function stopAutoFishing() {
+        autoFishingRunning = false;
+        if (fishingTicker) {
+            clearInterval(fishingTicker);
+            fishingTicker = null;
+        }
+        fishingRemainingSec = FISHING_INTERVAL_SEC;
+        setBadgeState(autoFishingUi.badge, false, 'Disabled');
+        syncHeaderDot();
+    }
+
+    function startAutoFishing() {
+        stopAutoFishing();
+        autoFishingRunning = true;
+        dispatchSingleKey('y', 'KeyY', 89, 121);
+        fishingRemainingSec = FISHING_INTERVAL_SEC;
+        setBadgeState(autoFishingUi.badge, true, formatMMSS(fishingRemainingSec));
+        syncHeaderDot();
+
+        fishingTicker = setInterval(() => {
+            if (!autoFishingRunning) return;
+            fishingRemainingSec--;
+            if (fishingRemainingSec <= 0) {
+                dispatchSingleKey('y', 'KeyY', 89, 121);
+                fishingRemainingSec = FISHING_INTERVAL_SEC;
+            }
+            setBadgeState(autoFishingUi.badge, true, formatMMSS(fishingRemainingSec));
+        }, 1000);
+    }
+
+    function toggleAutoFishingF5() {
+        if (autoFishingRunning) {
+            stopAutoFishing();
+        } else {
+            startAutoFishing();
+        }
+    }
+
+    autoFishingUi.row.addEventListener('click', toggleAutoFishingF5);
+
+    // --- Helper to build a draggable & resizable box overlay ---
+    function createBoxOverlay(borderColor, fillColor, tagText) {
+        const el = document.createElement('div');
+        el.style.cssText = [
+            'position:fixed',
+            'display:none',
+            'z-index:2147483646',
+            `border:2px dashed ${borderColor}`,
+            `background:${fillColor}`,
+            'box-sizing:border-box',
+            'cursor:move',
+            'user-select:none'
+        ].join(';');
+
+        const tag = document.createElement('div');
+        tag.textContent = tagText;
+        tag.style.cssText = [
+            'position:absolute',
+            'top:-17px',
+            'left:0',
+            `background:${borderColor}`,
+            'color:#000',
+            'font:bold 9.5px/1.15 monospace',
+            'padding:1px 4px',
+            'border-radius:3px',
+            'white-space:nowrap',
+            'pointer-events:none'
+        ].join(';');
+
+        const handle = document.createElement('div');
+        handle.style.cssText = [
+            'position:absolute',
+            'right:-5px',
+            'bottom:-5px',
+            'width:10px',
+            'height:10px',
+            `background:${borderColor}`,
+            'border:1px solid #000',
+            'border-radius:2px',
+            'cursor:nwse-resize'
+        ].join(';');
+
+        el.appendChild(tag);
+        el.appendChild(handle);
+        document.body.appendChild(el);
+        return { el, handle };
+    }
+
+    const mapOverlay = createBoxOverlay('#00f5d4', 'rgba(0,245,212,0.12)', 'Minimap • Corner to resize');
+    const clickOverlay = createBoxOverlay('#f6ad55', 'rgba(246,173,85,0.18)', 'Click Target • Corner to resize');
+
+    function syncBoxesUI() {
+        mapOverlay.el.style.left = `${Math.round(minimapBox.x)}px`;
+        mapOverlay.el.style.top = `${Math.round(minimapBox.y)}px`;
+        mapOverlay.el.style.width = `${Math.round(minimapBox.w)}px`;
+        mapOverlay.el.style.height = `${Math.round(minimapBox.h)}px`;
+
+        clickOverlay.el.style.left = `${Math.round(clickBox.x)}px`;
+        clickOverlay.el.style.top = `${Math.round(clickBox.y)}px`;
+        clickOverlay.el.style.width = `${Math.round(clickBox.w)}px`;
+        clickOverlay.el.style.height = `${Math.round(clickBox.h)}px`;
+    }
+    syncBoxesUI();
+
+    let activeDrag = null;
+
+    mapOverlay.el.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        activeDrag = {
+            target: 'map',
+            mode: e.target === mapOverlay.handle ? 'resize' : 'move',
+            startX: e.clientX,
+            startY: e.clientY,
+            orig: { ...minimapBox }
+        };
+    });
+
+    clickOverlay.el.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        activeDrag = {
+            target: 'click',
+            mode: e.target === clickOverlay.handle ? 'resize' : 'move',
+            startX: e.clientX,
+            startY: e.clientY,
+            orig: { ...clickBox }
+        };
     });
 
     window.addEventListener('mousemove', (e) => {
-        if (!isDragging) return;
-        box.style.left = `${Math.max(0, e.clientX - offsetX)}px`;
-        box.style.top = `${Math.max(0, e.clientY - offsetY)}px`;
-        box.style.right = 'auto';
+        if (hudDrag) {
+            const maxX = Math.max(0, window.innerWidth - hud.offsetWidth);
+            const maxY = Math.max(0, window.innerHeight - hud.offsetHeight);
+            const nx = Math.min(maxX, Math.max(0, e.clientX - hudDrag.offsetX));
+            const ny = Math.min(maxY, Math.max(0, e.clientY - hudDrag.offsetY));
+            hud.style.left = `${Math.round(nx)}px`;
+            hud.style.top = `${Math.round(ny)}px`;
+            return;
+        }
+
+        if (!activeDrag) return;
+        const dx = e.clientX - activeDrag.startX;
+        const dy = e.clientY - activeDrag.startY;
+        const boxRef = activeDrag.target === 'map' ? minimapBox : clickBox;
+        const minW = activeDrag.target === 'map' ? 24 : 16;
+        const minH = activeDrag.target === 'map' ? 20 : 16;
+
+        if (activeDrag.mode === 'move') {
+            boxRef.x = Math.max(0, Math.min(window.innerWidth - boxRef.w, activeDrag.orig.x + dx));
+            boxRef.y = Math.max(0, Math.min(window.innerHeight - boxRef.h, activeDrag.orig.y + dy));
+        } else {
+            boxRef.w = Math.max(minW, Math.min(window.innerWidth - boxRef.x, activeDrag.orig.w + dx));
+            boxRef.h = Math.max(minH, Math.min(window.innerHeight - boxRef.y, activeDrag.orig.h + dy));
+        }
+        syncBoxesUI();
     });
 
     window.addEventListener('mouseup', () => {
-        isDragging = false;
+        hudDrag = null;
+        if (!activeDrag) return;
+        if (activeDrag.target === 'map') {
+            saveBox(MINIMAP_STORAGE_KEY, minimapBox);
+        } else if (activeDrag.target === 'click') {
+            saveBox(CLICK_STORAGE_KEY, clickBox);
+        }
+        activeDrag = null;
     });
+
+    selectMapBtn.addEventListener('click', () => {
+        const showing = mapOverlay.el.style.display !== 'none';
+        mapOverlay.el.style.display = showing ? 'none' : 'block';
+        selectMapBtn.style.background = showing ? '#4a5568' : '#0d9488';
+        selectMapBtn.textContent = showing ? 'Map Box' : 'Done Map';
+        if (showing) saveBox(MINIMAP_STORAGE_KEY, minimapBox);
+    });
+
+    selectClickBtn.addEventListener('click', () => {
+        const showing = clickOverlay.el.style.display !== 'none';
+        clickOverlay.el.style.display = showing ? 'none' : 'block';
+        selectClickBtn.style.background = showing ? '#9c4221' : '#dd6b20';
+        selectClickBtn.textContent = showing ? 'Click Box' : 'Done Click';
+        if (showing) saveBox(CLICK_STORAGE_KEY, clickBox);
+    });
+
+    // --- Single Click at Center of 2nd Box ---
+    function clickCenterOfBoxOnce(b) {
+        const cx = Math.round(b.x + b.w / 2);
+        const cy = Math.round(b.y + b.h / 2);
+
+        const prevHudDisp = hud.style.display;
+        const prevMapDisp = mapOverlay.el.style.display;
+        const prevClickDisp = clickOverlay.el.style.display;
+        hud.style.display = 'none';
+        mapOverlay.el.style.display = 'none';
+        clickOverlay.el.style.display = 'none';
+
+        const target = document.elementFromPoint(cx, cy);
+
+        hud.style.display = prevHudDisp;
+        mapOverlay.el.style.display = prevMapDisp;
+        clickOverlay.el.style.display = prevClickDisp;
+
+        const el = target || document.body;
+        const opts = {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+            clientX: cx,
+            clientY: cy,
+            button: 0,
+            buttons: 1
+        };
+
+        el.dispatchEvent(new PointerEvent('pointerdown', opts));
+        el.dispatchEvent(new MouseEvent('mousedown', opts));
+        el.dispatchEvent(new PointerEvent('pointerup', { ...opts, buttons: 0 }));
+        el.dispatchEvent(new MouseEvent('mouseup', { ...opts, buttons: 0 }));
+        el.dispatchEvent(new MouseEvent('click', { ...opts, buttons: 0 }));
+
+        if (typeof el.click === 'function') {
+            el.click();
+        }
+    }
+
+    // --- Press N Key 1 Time ---
+    function pressNOnce() {
+        dispatchSingleKey('n', 'KeyN', 78, 110);
+    }
+
+    // --- Marker Detection ---
+    function isYellow(r, g, b) {
+        return r >= 195 && g >= 170 && b <= 115;
+    }
+
+    function isRed(r, g, b) {
+        return r >= 175 && g <= 95 && b <= 95;
+    }
+
+    function countBlobs(mask, width, height, mergeRadius, minArea) {
+        const visited = new Uint8Array(width * height);
+        let count = 0;
+
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const idx = y * width + x;
+                if (!mask[idx] || visited[idx]) continue;
+
+                let area = 0;
+                const queue = [[x, y]];
+                visited[idx] = 1;
+
+                while (queue.length > 0) {
+                    const [cx, cy] = queue.pop();
+                    area++;
+
+                    for (let dy = -mergeRadius; dy <= mergeRadius; dy++) {
+                        const ny = cy + dy;
+                        if (ny < 0 || ny >= height) continue;
+                        for (let dx = -mergeRadius; dx <= mergeRadius; dx++) {
+                            const nx = cx + dx;
+                            if (nx < 0 || nx >= width) continue;
+                            const nIdx = ny * width + nx;
+                            if (mask[nIdx] && !visited[nIdx]) {
+                                visited[nIdx] = 1;
+                                queue.push([nx, ny]);
+                            }
+                        }
+                    }
+                }
+
+                if (area >= minArea) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    function analyzeMinimap(imageData) {
+        const { width, height, data } = imageData;
+        const total = width * height;
+        const yellowMask = new Uint8Array(total);
+        const redMask = new Uint8Array(total);
+
+        for (let i = 0, p = 0; i < total; i++, p += 4) {
+            const r = data[p];
+            const g = data[p + 1];
+            const b = data[p + 2];
+            if (isYellow(r, g, b)) yellowMask[i] = 1;
+            if (isRed(r, g, b)) redMask[i] = 1;
+        }
+
+        const nearYellow = new Uint8Array(total);
+        const pad = 10;
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                if (!yellowMask[y * width + x]) continue;
+                for (let dy = -pad; dy <= pad; dy++) {
+                    const ny = y + dy;
+                    if (ny < 0 || ny >= height) continue;
+                    for (let dx = -pad; dx <= pad; dx++) {
+                        const nx = x + dx;
+                        if (nx < 0 || nx >= width) continue;
+                        nearYellow[ny * width + nx] = 1;
+                    }
+                }
+            }
+        }
+
+        const enemyRedMask = new Uint8Array(total);
+        for (let i = 0; i < total; i++) {
+            if (redMask[i] && !nearYellow[i]) {
+                enemyRedMask[i] = 1;
+            }
+        }
+
+        const meCount = countBlobs(yellowMask, width, height, 2, 5);
+        const enemyCount = countBlobs(enemyRedMask, width, height, 4, 6);
+        return { meCount, enemyCount };
+    }
+
+    function setSoloBotUI(enabled) {
+        soloBotEnabled = Boolean(enabled);
+        setBadgeState(soloUi.badge, soloBotEnabled, soloBotEnabled ? 'Enabled' : 'Disabled');
+        syncHeaderDot();
+    }
+
+    function stopCapture(keepTimer = false) {
+        if (!keepTimer && pendingKeyTimer) {
+            clearTimeout(pendingKeyTimer);
+            pendingKeyTimer = null;
+            sequenceRunning = false;
+        }
+        if (timerId) {
+            clearInterval(timerId);
+            timerId = null;
+        }
+        if (stream) {
+            stream.getTracks().forEach((t) => t.stop());
+            stream = null;
+        }
+        setSoloBotUI(false);
+    }
+
+    async function startCapture() {
+        try {
+            firedOnce = false;
+            sequenceRunning = false;
+            if (pendingKeyTimer) {
+                clearTimeout(pendingKeyTimer);
+                pendingKeyTimer = null;
+            }
+
+            stream = await navigator.mediaDevices.getDisplayMedia({
+                video: { frameRate: 15 },
+                audio: false
+            });
+            video = document.createElement('video');
+            video.srcObject = stream;
+            video.muted = true;
+            await video.play();
+
+            canvas = document.createElement('canvas');
+            ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+            setSoloBotUI(true);
+            timerId = setInterval(scanOnce, SCAN_INTERVAL_MS);
+        } catch (err) {
+            setSoloBotUI(false);
+            console.error('[KuroMS Helper] Capture failed:', err);
+        }
+    }
+
+    async function toggleSoloBotF6() {
+        if (timerId || stream || pendingKeyTimer) {
+            stopCapture(false);
+        } else {
+            await startCapture();
+        }
+    }
+
+    soloUi.row.addEventListener('click', toggleSoloBotF6);
+
+    function scanOnce() {
+        if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+
+        const vw = Math.max(1, window.innerWidth);
+        const scale = video.videoWidth / vw;
+
+        const sx = Math.max(0, Math.floor(minimapBox.x * scale));
+        const sy = Math.max(0, Math.floor(minimapBox.y * scale + DIRECT_TOP_OFFSET_PX));
+        const sw = Math.max(1, Math.min(video.videoWidth - sx, Math.floor(minimapBox.w * scale)));
+        const sh = Math.max(1, Math.min(video.videoHeight - sy, Math.floor(minimapBox.h * scale)));
+
+        canvas.width = sw;
+        canvas.height = sh;
+        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
+
+        previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+        previewCtx.drawImage(canvas, 0, 0, previewCanvas.width, previewCanvas.height);
+
+        const imgData = ctx.getImageData(0, 0, sw, sh);
+        const { enemyCount } = analyzeMinimap(imgData);
+        updateEnemyUI(enemyCount);
+
+        if (soloBotEnabled && !firedOnce && !sequenceRunning && enemyCount > 0) {
+            firedOnce = true;
+            sequenceRunning = true;
+
+            // 1. Click 2nd box once immediately
+            clickCenterOfBoxOnce(clickBox);
+
+            // Stop scanning loop while waiting 5s
+            if (timerId) {
+                clearInterval(timerId);
+                timerId = null;
+            }
+
+            // 2. Wait 5s, press N once, then auto-disable F6 / stop capture
+            pendingKeyTimer = setTimeout(() => {
+                pendingKeyTimer = null;
+                pressNOnce();
+                sequenceRunning = false;
+                stopCapture(true);
+            }, WAIT_BEFORE_KEY_MS);
+        }
+    }
 
     window.addEventListener('keydown', (e) => {
-        if (e.code === 'F1') {
+        if (e.key === 'F1' || e.code === 'F1') {
             e.preventDefault();
-            toggleXHold();
-        } else if (e.code === 'F2') {
+            toggleAutoMtF1();
+        } else if (e.key === 'F2' || e.code === 'F2') {
             e.preventDefault();
-            toggleCHold();
-        } else if (e.code === 'F3') {
+            toggleAutoStF2();
+        } else if (e.key === 'F3' || e.code === 'F3') {
             e.preventDefault();
-            triggerBuffOnce();
-        } else if (e.code === 'F4') {
+            triggerAutoBuffF3();
+        } else if (e.key === 'F4' || e.code === 'F4') {
             e.preventDefault();
-            togglePotAuto();
-        } else if (e.code === 'F5') {
+            toggleAutoMaPotF4();
+        } else if (e.key === 'F5' || e.code === 'F5') {
             e.preventDefault();
-            toggleYAuto();
+            toggleAutoFishingF5();
+        } else if (e.key === 'F6' || e.code === 'F6') {
+            e.preventDefault();
+            toggleSoloBotF6();
         }
-    });
-
-    applyCollapseState();
-    refreshUI();
-    fetchPublicIpInfo();
+    }, true);
 })();
