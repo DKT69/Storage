@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v1.7
+// @name         KuroMS Helper v1.8
 // @namespace    https://play.playkuro.com/
-// @version      1.7
+// @version      1.8
 // @match        https://play.playkuro.com/*
 // @grant        none
 // ==/UserScript==
@@ -135,7 +135,7 @@
     dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:#fb7185;display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v1.7';
+    titleLabel.textContent = 'KuroMS Helper v1.8';
 
     titleWrap.appendChild(dot);
     titleWrap.appendChild(titleLabel);
@@ -345,7 +345,79 @@
     advBody.appendChild(actionRow);
 
     bodyWrap.appendChild(advSection);
+
+    // --- Public IP Row Below Advanced ---
+    const ipRow = document.createElement('div');
+    ipRow.title = 'Click to refresh Public IP';
+    ipRow.style.cssText = [
+        'cursor:pointer',
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'background:rgba(255,255,255,0.04)',
+        'border:1px solid rgba(255,255,255,0.12)',
+        'border-radius:7px',
+        'padding:5px 8px',
+        'font-family:monospace',
+        'font-size:10.5px'
+    ].join(';');
+
+    const ipText = document.createElement('span');
+    ipText.textContent = 'Public IP : Loading...';
+    ipText.style.cssText = 'color:#e9d5ff;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+
+    ipRow.appendChild(ipText);
+    bodyWrap.appendChild(ipRow);
+
     document.body.appendChild(hud);
+
+    async function fetchPublicIpInfo() {
+        ipText.textContent = 'Public IP : Checking...';
+        try {
+            const res = await fetch('https://ipapi.co/json/', { cache: 'no-store' });
+            if (res.ok) {
+                const data = await res.json();
+                const ip = (data && data.ip) ? String(data.ip).trim() : '';
+                const cc = (data && data.country_code) ? String(data.country_code).trim().toUpperCase() : '??';
+                if (ip) {
+                    ipText.textContent = `Public IP : ${ip} - ${cc}`;
+                    return;
+                }
+            }
+        } catch {
+            // fallback below
+        }
+
+        try {
+            const ipRes = await fetch('https://api.ipify.org?format=json', { cache: 'no-store' });
+            const ipData = ipRes.ok ? await ipRes.json() : null;
+            const ip = (ipData && ipData.ip) ? String(ipData.ip).trim() : '';
+            if (!ip) {
+                ipText.textContent = 'Public IP : Unavailable';
+                return;
+            }
+            let cc = '??';
+            try {
+                const geoRes = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, { cache: 'no-store' });
+                const geoData = geoRes.ok ? await geoRes.json() : null;
+                if (geoData && geoData.country_code) {
+                    cc = String(geoData.country_code).trim().toUpperCase();
+                }
+            } catch {
+                // keep ??
+            }
+            ipText.textContent = `Public IP : ${ip} - ${cc}`;
+        } catch {
+            ipText.textContent = 'Public IP : Unavailable';
+        }
+    }
+
+    ipRow.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fetchPublicIpInfo();
+    });
+
+    fetchPublicIpInfo();
 
     function syncHeaderDot() {
         const anyActive =
@@ -406,7 +478,8 @@
         autoBuffUi.row,
         autoMaPotUi.row,
         autoFishingUi.row,
-        soloUi.row
+        soloUi.row,
+        ipRow
     ];
     hud.addEventListener('mousedown', (e) => {
         if (
