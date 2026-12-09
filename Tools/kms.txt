@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v1.5
+// @name         KuroMS Helper v1.6
 // @namespace    https://play.playkuro.com/
-// @version      1.5
+// @version      1.6
 // @match        https://play.playkuro.com/*
 // @grant        none
 // ==/UserScript==
@@ -21,7 +21,8 @@
     const HOLD_C_PULSE_MS = 80;
     const BUFF_STEP_DELAY_MS = 3500;
     const MA_POT_INTERVAL_SEC = 5 * 60; // 5:00
-    const FISHING_INTERVAL_SEC = 2 * 60; // 2:00
+    const FISHING_DOUBLE_PRESS_DELAY_MS = 5000; // 5s between first Y and second Y
+    const FISHING_CYCLE_INTERVAL_SEC = 2 * 60; // 2:00 repeat cycle
     const DIRECT_TOP_OFFSET_PX = 120;
 
     function loadBox(key, fallback) {
@@ -75,11 +76,12 @@
     let maPotTicker = null;
 
     let autoFishingRunning = false;
-    let fishingRemainingSec = FISHING_INTERVAL_SEC;
+    let fishingRemainingSec = FISHING_CYCLE_INTERVAL_SEC;
+    let fishingSecondPressTimer = null;
     let fishingTicker = null;
 
     let soloBotEnabled = false;
-    let mainCollapsed = false;
+    let mainCollapsed = true; // Starts collapsed (+) on load
     let advancedCollapsed = true; // Starts collapsed (+) on load
     let firedOnce = false;
     let sequenceRunning = false;
@@ -133,13 +135,13 @@
     dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:#fb7185;display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v1.5';
+    titleLabel.textContent = 'KuroMS Helper v1.6';
 
     titleWrap.appendChild(dot);
     titleWrap.appendChild(titleLabel);
 
     const collapseBtn = document.createElement('button');
-    collapseBtn.textContent = '−';
+    collapseBtn.textContent = '+';
     collapseBtn.title = 'Minimize / Expand';
     collapseBtn.style.cssText = [
         'cursor:pointer',
@@ -157,9 +159,9 @@
     headerRow.appendChild(collapseBtn);
     hud.appendChild(headerRow);
 
-    // Main Body Container
+    // Main Body Container (Hidden on Start)
     const bodyWrap = document.createElement('div');
-    bodyWrap.style.cssText = 'display:flex;flex-direction:column;gap:5px;';
+    bodyWrap.style.cssText = 'display:none;flex-direction:column;gap:5px;';
     hud.appendChild(bodyWrap);
 
     function makeToggleRow(labelText, initialBadge = 'Disabled') {
@@ -672,32 +674,55 @@
 
     autoMaPotUi.row.addEventListener('click', toggleAutoMaPotF4);
 
-    // --- (F5) Auto Fishing (Press Y + 2:00 countdown repeat) ---
-    function stopAutoFishing() {
-        autoFishingRunning = false;
+    // --- (F5) Auto Fishing (Press Y -> wait 5s -> Press Y -> 2:00 repeat cycle) ---
+    function clearFishingTimers() {
+        if (fishingSecondPressTimer) {
+            clearTimeout(fishingSecondPressTimer);
+            fishingSecondPressTimer = null;
+        }
         if (fishingTicker) {
             clearInterval(fishingTicker);
             fishingTicker = null;
         }
-        fishingRemainingSec = FISHING_INTERVAL_SEC;
+    }
+
+    function runFishingPressPair() {
+        if (!autoFishingRunning) return;
+        dispatchSingleKey('y', 'KeyY', 89, 121);
+        if (fishingSecondPressTimer) {
+            clearTimeout(fishingSecondPressTimer);
+            fishingSecondPressTimer = null;
+        }
+        fishingSecondPressTimer = setTimeout(() => {
+            fishingSecondPressTimer = null;
+            if (!autoFishingRunning) return;
+            dispatchSingleKey('y', 'KeyY', 89, 121);
+        }, FISHING_DOUBLE_PRESS_DELAY_MS);
+    }
+
+    function stopAutoFishing() {
+        autoFishingRunning = false;
+        clearFishingTimers();
+        fishingRemainingSec = FISHING_CYCLE_INTERVAL_SEC;
         setBadgeState(autoFishingUi.badge, false, 'Disabled');
         syncHeaderDot();
     }
 
     function startAutoFishing() {
-        stopAutoFishing();
+        clearFishingTimers();
         autoFishingRunning = true;
-        dispatchSingleKey('y', 'KeyY', 89, 121);
-        fishingRemainingSec = FISHING_INTERVAL_SEC;
+        fishingRemainingSec = FISHING_CYCLE_INTERVAL_SEC;
         setBadgeState(autoFishingUi.badge, true, formatMMSS(fishingRemainingSec));
         syncHeaderDot();
+
+        runFishingPressPair();
 
         fishingTicker = setInterval(() => {
             if (!autoFishingRunning) return;
             fishingRemainingSec--;
             if (fishingRemainingSec <= 0) {
-                dispatchSingleKey('y', 'KeyY', 89, 121);
-                fishingRemainingSec = FISHING_INTERVAL_SEC;
+                fishingRemainingSec = FISHING_CYCLE_INTERVAL_SEC;
+                runFishingPressPair();
             }
             setBadgeState(autoFishingUi.badge, true, formatMMSS(fishingRemainingSec));
         }, 1000);
