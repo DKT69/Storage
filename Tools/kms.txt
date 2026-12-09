@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v2.2
+// @name         KuroMS Helper v2.3
 // @namespace    https://play.playkuro.com/
-// @version      2.2
+// @version      2.3
 // @match        https://play.playkuro.com/*
 // @grant        none
 // ==/UserScript==
@@ -28,9 +28,9 @@
     const FISHING_CYCLE_INTERVAL_SEC = 2 * 60; // 2:00 repeat cycle
 
     // Auto Buff Echo timings
-    const ECHO_INITIAL_WAIT_MS = 5000;
-    const ECHO_HOLD_DURATION_MS = 5000;
-    const ECHO_BETWEEN_KEYS_WAIT_MS = 2000;
+    const ECHO_INITIAL_WAIT_SEC = 5;
+    const ECHO_HOLD_DURATION_SEC = 5;
+    const ECHO_BETWEEN_KEYS_WAIT_SEC = 2;
     const ECHO_HOLD_PULSE_MS = 80;
     const ECHO_COOLDOWN_SEC = 25 * 60; // 25:00
 
@@ -91,9 +91,8 @@
 
     let buffEchoEnabled = false;
     let echoRemainingSec = ECHO_COOLDOWN_SEC;
-    let echoStepTimer = null;
+    let echoPhaseTicker = null;
     let echoHoldPulseTimer = null;
-    let echoHoldStopTimer = null;
     let echoCooldownTicker = null;
     let activeHeldEchoKey = null;
 
@@ -156,7 +155,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v2.2';
+    titleLabel.textContent = 'KuroMS Helper v2.3';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -312,10 +311,12 @@
         'display:flex',
         'align-items:center',
         'justify-content:space-between',
+        'gap:6px',
         'background:rgba(30,41,59,0.48)',
         'border:1px solid rgba(148,163,184,0.14)',
         'border-radius:6px',
-        'padding:3.5px 6px'
+        'padding:3.5px 6px',
+        'transition:background 0.15s ease,border-color 0.15s ease,box-shadow 0.15s ease'
     ].join(';');
 
     const echoLeft = document.createElement('label');
@@ -323,10 +324,11 @@
         'cursor:pointer',
         'display:flex',
         'align-items:center',
-        'gap:5px',
+        'gap:6px',
         'font-weight:600',
         'color:#e2e8f0',
-        'margin:0'
+        'margin:0',
+        'min-width:0'
     ].join(';');
 
     const echoCheckbox = document.createElement('input');
@@ -336,11 +338,13 @@
         'width:12px',
         'height:12px',
         'margin:0',
+        'flex-shrink:0',
         'accent-color:#22d3ee'
     ].join(';');
 
     const echoLabelText = document.createElement('span');
     echoLabelText.textContent = 'Auto Buff Echo';
+    echoLabelText.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 
     echoLeft.appendChild(echoCheckbox);
     echoLeft.appendChild(echoLabelText);
@@ -348,6 +352,7 @@
     const echoBadge = document.createElement('span');
     echoBadge.textContent = 'Disabled';
     echoBadge.style.cssText = [
+        'flex-shrink:0',
         'font-size:9.5px',
         'font-weight:700',
         'font-family:monospace',
@@ -355,7 +360,8 @@
         'border-radius:999px',
         'background:rgba(100,116,139,0.2)',
         'color:#94a3b8',
-        'border:1px solid rgba(148,163,184,0.25)'
+        'border:1px solid rgba(148,163,184,0.25)',
+        'transition:all 0.15s ease'
     ].join(';');
 
     echoRow.appendChild(echoLeft);
@@ -539,6 +545,20 @@
             badge.style.color = '#94a3b8';
             badge.style.background = 'rgba(100,116,139,0.2)';
             badge.style.borderColor = 'rgba(148,163,184,0.25)';
+        }
+    }
+
+    function syncEchoRowVisual(active) {
+        if (active) {
+            echoRow.style.background = 'rgba(14,165,233,0.12)';
+            echoRow.style.borderColor = 'rgba(34,211,238,0.36)';
+            echoRow.style.boxShadow = 'inset 0 0 0 1px rgba(34,211,238,0.12)';
+            echoLabelText.style.color = '#f8fafc';
+        } else {
+            echoRow.style.background = 'rgba(30,41,59,0.48)';
+            echoRow.style.borderColor = 'rgba(148,163,184,0.14)';
+            echoRow.style.boxShadow = 'none';
+            echoLabelText.style.color = '#e2e8f0';
         }
     }
 
@@ -942,7 +962,7 @@
         toggleAutoFishingF5();
     });
 
-    // --- Auto Buff Echo (Tick box, no hotkey: 5s wait -> hold PageUp 5s -> 2s wait -> hold Insert 5s -> 25:00 cooldown) ---
+    // --- Auto Buff Echo (Tick box, no hotkey: live 5s wait -> hold PageUp 5s -> live 2s wait -> hold Insert 5s -> live 25:00 cooldown) ---
     const PAGE_UP_KEY = { key: 'PageUp', code: 'PageUp', keyCode: 33 };
     const INSERT_KEY = { key: 'Insert', code: 'Insert', keyCode: 45 };
 
@@ -950,10 +970,6 @@
         if (echoHoldPulseTimer) {
             clearInterval(echoHoldPulseTimer);
             echoHoldPulseTimer = null;
-        }
-        if (echoHoldStopTimer) {
-            clearTimeout(echoHoldStopTimer);
-            echoHoldStopTimer = null;
         }
         if (activeHeldEchoKey) {
             const releasedKey = activeHeldEchoKey;
@@ -963,9 +979,9 @@
     }
 
     function clearEchoTimers() {
-        if (echoStepTimer) {
-            clearTimeout(echoStepTimer);
-            echoStepTimer = null;
+        if (echoPhaseTicker) {
+            clearInterval(echoPhaseTicker);
+            echoPhaseTicker = null;
         }
         if (echoCooldownTicker) {
             clearInterval(echoCooldownTicker);
@@ -974,7 +990,34 @@
         stopHoldingEchoKey();
     }
 
-    function holdKeyForDuration(keySpec, durationMs, onDone) {
+    function runCountdownPhase(seconds, formatLabel, onComplete) {
+        if (echoPhaseTicker) {
+            clearInterval(echoPhaseTicker);
+            echoPhaseTicker = null;
+        }
+        if (!buffEchoEnabled) return;
+
+        let left = Math.max(1, Math.floor(seconds));
+        setBadgeState(echoBadge, true, formatLabel(left));
+
+        echoPhaseTicker = setInterval(() => {
+            if (!buffEchoEnabled) {
+                clearInterval(echoPhaseTicker);
+                echoPhaseTicker = null;
+                return;
+            }
+            left--;
+            if (left <= 0) {
+                clearInterval(echoPhaseTicker);
+                echoPhaseTicker = null;
+                if (typeof onComplete === 'function') onComplete();
+                return;
+            }
+            setBadgeState(echoBadge, true, formatLabel(left));
+        }, 1000);
+    }
+
+    function holdKeyWithCountdown(keySpec, prefixLabel, durationSec, onDone) {
         stopHoldingEchoKey();
         if (!buffEchoEnabled) return;
 
@@ -986,12 +1029,15 @@
             dispatchHeldKeyEvent('keydown', keySpec, true);
         }, ECHO_HOLD_PULSE_MS);
 
-        echoHoldStopTimer = setTimeout(() => {
-            echoHoldStopTimer = null;
-            stopHoldingEchoKey();
-            if (!buffEchoEnabled) return;
-            if (typeof onDone === 'function') onDone();
-        }, durationMs);
+        runCountdownPhase(
+            durationSec,
+            (secLeft) => `${prefixLabel} ${secLeft}s`,
+            () => {
+                stopHoldingEchoKey();
+                if (!buffEchoEnabled) return;
+                if (typeof onDone === 'function') onDone();
+            }
+        );
     }
 
     function startEchoCooldownTimer() {
@@ -1003,7 +1049,11 @@
         setBadgeState(echoBadge, true, formatMMSS(echoRemainingSec));
 
         echoCooldownTicker = setInterval(() => {
-            if (!buffEchoEnabled) return;
+            if (!buffEchoEnabled) {
+                clearInterval(echoCooldownTicker);
+                echoCooldownTicker = null;
+                return;
+            }
             echoRemainingSec--;
             if (echoRemainingSec <= 0) {
                 clearInterval(echoCooldownTicker);
@@ -1018,35 +1068,31 @@
     function runEchoSequence() {
         if (!buffEchoEnabled) return;
         clearEchoTimers();
-        setBadgeState(echoBadge, true, 'Wait 5s');
 
-        echoStepTimer = setTimeout(() => {
-            echoStepTimer = null;
-            if (!buffEchoEnabled) return;
-            setBadgeState(echoBadge, true, 'PgUp 5s');
-
-            holdKeyForDuration(PAGE_UP_KEY, ECHO_HOLD_DURATION_MS, () => {
-                if (!buffEchoEnabled) return;
-                setBadgeState(echoBadge, true, 'Wait 2s');
-
-                echoStepTimer = setTimeout(() => {
-                    echoStepTimer = null;
-                    if (!buffEchoEnabled) return;
-                    setBadgeState(echoBadge, true, 'Ins 5s');
-
-                    holdKeyForDuration(INSERT_KEY, ECHO_HOLD_DURATION_MS, () => {
-                        if (!buffEchoEnabled) return;
-                        startEchoCooldownTimer();
-                    });
-                }, ECHO_BETWEEN_KEYS_WAIT_MS);
-            });
-        }, ECHO_INITIAL_WAIT_MS);
+        runCountdownPhase(
+            ECHO_INITIAL_WAIT_SEC,
+            (secLeft) => `Wait ${secLeft}s`,
+            () => {
+                holdKeyWithCountdown(PAGE_UP_KEY, 'PgUp', ECHO_HOLD_DURATION_SEC, () => {
+                    runCountdownPhase(
+                        ECHO_BETWEEN_KEYS_WAIT_SEC,
+                        (secLeft) => `Wait ${secLeft}s`,
+                        () => {
+                            holdKeyWithCountdown(INSERT_KEY, 'Ins', ECHO_HOLD_DURATION_SEC, () => {
+                                startEchoCooldownTimer();
+                            });
+                        }
+                    );
+                });
+            }
+        );
     }
 
     function setBuffEchoEnabled(enabled) {
         const next = Boolean(enabled);
         buffEchoEnabled = next;
         echoCheckbox.checked = next;
+        syncEchoRowVisual(next);
 
         if (next) {
             runEchoSequence();
