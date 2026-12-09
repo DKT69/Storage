@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v1.12
+// @name         KuroMS Helper v1.13
 // @namespace    https://play.playkuro.com/
-// @version      1.12
+// @version      1.13
 // @match        https://play.playkuro.com/*
 // @grant        none
 // ==/UserScript==
@@ -134,7 +134,7 @@
     dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:#fb7185;display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v1.12';
+    titleLabel.textContent = 'KuroMS Helper v1.13';
 
     titleWrap.appendChild(dot);
     titleWrap.appendChild(titleLabel);
@@ -1173,10 +1173,17 @@
         const vidH = video.videoHeight;
 
         const scaleX = vidW / vw;
-        const scaleY = vidH / vh;
+        const expectedViewportVideoH = vh * scaleX;
+        const extraVerticalPx = Math.max(0, vidH - expectedViewportVideoH);
+
+        // When sharing an entire screen/window with browser tabs/address bar above the page,
+        // keep sy aligned to the viewport area rather than capturing browser chrome above it.
+        const topChromeOffsetPx = extraVerticalPx > 12 ? extraVerticalPx : 0;
+        const usableVidH = Math.max(1, vidH - topChromeOffsetPx);
+        const scaleY = extraVerticalPx > 12 ? usableVidH / vh : scaleX;
 
         const sx = Math.max(0, Math.min(vidW - 1, Math.floor(box.x * scaleX)));
-        const sy = Math.max(0, Math.min(vidH - 1, Math.floor(box.y * scaleY)));
+        const sy = Math.max(0, Math.min(vidH - 1, Math.floor(topChromeOffsetPx + box.y * scaleY)));
         const sw = Math.max(1, Math.min(vidW - sx, Math.floor(box.w * scaleX)));
         const sh = Math.max(1, Math.min(vidH - sy, Math.floor(box.h * scaleY)));
 
