@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v1.6
+// @name         KuroMS Helper v1.7
 // @namespace    https://play.playkuro.com/
-// @version      1.6
+// @version      1.7
 // @match        https://play.playkuro.com/*
 // @grant        none
 // ==/UserScript==
@@ -81,8 +81,8 @@
     let fishingTicker = null;
 
     let soloBotEnabled = false;
-    let mainCollapsed = true; // Starts collapsed (+) on load
-    let advancedCollapsed = true; // Starts collapsed (+) on load
+    let mainCollapsed = true;
+    let advancedCollapsed = true;
     let firedOnce = false;
     let sequenceRunning = false;
     let pendingKeyTimer = null;
@@ -135,7 +135,7 @@
     dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:#fb7185;display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v1.6';
+    titleLabel.textContent = 'KuroMS Helper v1.7';
 
     titleWrap.appendChild(dot);
     titleWrap.appendChild(titleLabel);
@@ -423,56 +423,51 @@
         e.preventDefault();
     });
 
-    // --- Key Dispatch Helper ---
+    // --- Broadcast Key Helper (Targets window, document, body, canvases, and iframes) ---
+    function getKeyTargets() {
+        const targets = [window, document, document.body];
+        if (document.activeElement && !targets.includes(document.activeElement)) {
+            targets.unshift(document.activeElement);
+        }
+        document.querySelectorAll('canvas').forEach((c) => targets.push(c));
+        document.querySelectorAll('iframe').forEach((frame) => {
+            try {
+                if (frame.contentWindow) targets.push(frame.contentWindow);
+                if (frame.contentDocument && frame.contentDocument.body) {
+                    targets.push(frame.contentDocument.body);
+                }
+            } catch {
+                // cross-origin iframe ignored
+            }
+        });
+        return targets;
+    }
+
     function dispatchSingleKey(key, code, keyCode, charCode = 0) {
-        const downOpts = {
+        const base = {
             key,
             code,
             keyCode,
             which: keyCode,
-            charCode: 0,
             repeat: false,
             bubbles: true,
             cancelable: true,
-            view: window
-        };
-        const pressOpts = {
-            key,
-            code,
-            keyCode,
-            which: keyCode,
-            charCode,
-            repeat: false,
-            bubbles: true,
-            cancelable: true,
-            view: window
-        };
-        const upOpts = {
-            key,
-            code,
-            keyCode,
-            which: keyCode,
-            charCode: 0,
-            repeat: false,
-            bubbles: true,
-            cancelable: true,
+            composed: true,
             view: window
         };
 
-        const active = document.activeElement && document.activeElement !== document.body
-            ? document.activeElement
-            : window;
-
-        active.dispatchEvent(new KeyboardEvent('keydown', downOpts));
-        if (charCode > 0) {
-            active.dispatchEvent(new KeyboardEvent('keypress', pressOpts));
-        }
-        active.dispatchEvent(new KeyboardEvent('keyup', upOpts));
-
-        if (active !== window) {
-            window.dispatchEvent(new KeyboardEvent('keydown', downOpts));
-            window.dispatchEvent(new KeyboardEvent('keyup', upOpts));
-        }
+        const targets = getKeyTargets();
+        targets.forEach((target) => {
+            try {
+                target.dispatchEvent(new KeyboardEvent('keydown', { ...base, charCode: 0 }));
+                if (charCode > 0) {
+                    target.dispatchEvent(new KeyboardEvent('keypress', { ...base, charCode }));
+                }
+                target.dispatchEvent(new KeyboardEvent('keyup', { ...base, charCode: 0 }));
+            } catch {
+                // ignore dispatch errors on specific targets
+            }
+        });
     }
 
     function dispatchLetterKey(type, letter, code, keyCode, charCode, repeat = false) {
@@ -485,17 +480,17 @@
             repeat,
             bubbles: true,
             cancelable: true,
+            composed: true,
             view: window
         };
 
-        const active = document.activeElement && document.activeElement !== document.body
-            ? document.activeElement
-            : window;
-
-        active.dispatchEvent(new KeyboardEvent(type, keyOpts));
-        if (active !== window) {
-            window.dispatchEvent(new KeyboardEvent(type, keyOpts));
-        }
+        getKeyTargets().forEach((target) => {
+            try {
+                target.dispatchEvent(new KeyboardEvent(type, keyOpts));
+            } catch {
+                // ignore
+            }
+        });
     }
 
     // --- (F1) Auto MT (Hold X) ---
@@ -543,7 +538,10 @@
         setAutoMt(!autoMtRunning, true);
     }
 
-    autoMtUi.row.addEventListener('click', toggleAutoMtF1);
+    autoMtUi.row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleAutoMtF1();
+    });
 
     // --- (F2) Auto ST (Hold C) ---
     function startHoldingC() {
@@ -590,7 +588,10 @@
         setAutoSt(!autoStRunning, true);
     }
 
-    autoStUi.row.addEventListener('click', toggleAutoStF2);
+    autoStUi.row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleAutoStF2();
+    });
 
     // --- (F3) Auto Buff (Press A -> wait 3.5s -> Press S -> wait 3.5s -> Ready) ---
     function clearBuffTimers() {
@@ -631,7 +632,10 @@
         }, BUFF_STEP_DELAY_MS);
     }
 
-    autoBuffUi.row.addEventListener('click', triggerAutoBuffF3);
+    autoBuffUi.row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        triggerAutoBuffF3();
+    });
 
     // --- (F4) Auto MA Pot (Press PageDown + 5:00 countdown repeat) ---
     function stopAutoMaPot() {
@@ -672,7 +676,10 @@
         }
     }
 
-    autoMaPotUi.row.addEventListener('click', toggleAutoMaPotF4);
+    autoMaPotUi.row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleAutoMaPotF4();
+    });
 
     // --- (F5) Auto Fishing (Press Y -> wait 5s -> Press Y -> 2:00 repeat cycle) ---
     function clearFishingTimers() {
@@ -688,7 +695,9 @@
 
     function runFishingPressPair() {
         if (!autoFishingRunning) return;
+        console.log('[KuroMS Helper] F5 Fishing: Press Y (#1)');
         dispatchSingleKey('y', 'KeyY', 89, 121);
+
         if (fishingSecondPressTimer) {
             clearTimeout(fishingSecondPressTimer);
             fishingSecondPressTimer = null;
@@ -696,6 +705,7 @@
         fishingSecondPressTimer = setTimeout(() => {
             fishingSecondPressTimer = null;
             if (!autoFishingRunning) return;
+            console.log('[KuroMS Helper] F5 Fishing: Press Y (#2 after 5s)');
             dispatchSingleKey('y', 'KeyY', 89, 121);
         }, FISHING_DOUBLE_PRESS_DELAY_MS);
     }
@@ -736,7 +746,10 @@
         }
     }
 
-    autoFishingUi.row.addEventListener('click', toggleAutoFishingF5);
+    autoFishingUi.row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleAutoFishingF5();
+    });
 
     // --- Helper to build a draggable & resizable box overlay ---
     function createBoxOverlay(borderColor, fillColor, tagText) {
@@ -1080,7 +1093,10 @@
         }
     }
 
-    soloUi.row.addEventListener('click', toggleSoloBotF6);
+    soloUi.row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleSoloBotF6();
+    });
 
     function scanOnce() {
         if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
