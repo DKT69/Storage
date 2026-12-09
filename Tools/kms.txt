@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v1.14
+// @name         KuroMS Helper v1.15
 // @namespace    https://play.playkuro.com/
-// @version      1.14
+// @version      1.15
 // @match        https://play.playkuro.com/*
 // @grant        none
 // ==/UserScript==
@@ -92,7 +92,7 @@
     let ctx = null;
     let timerId = null;
 
-    // --- Compact Single Unified Card (Width: 205px) ---
+    // --- Compact Single Unified Card (Width: 205px, Full-Width Top Header) ---
     const hud = document.createElement('div');
     hud.style.cssText = [
         'position:fixed',
@@ -104,27 +104,29 @@
         'color:#f3e8ff',
         'border:1px solid rgba(216,180,254,0.22)',
         'border-radius:9px',
-        'padding:5px',
+        'padding:0',
+        'overflow:hidden',
         'font:10.5px/1.2 system-ui,-apple-system,sans-serif',
         'display:flex',
         'flex-direction:column',
-        'gap:4px',
+        'gap:0',
         'box-sizing:border-box',
         'box-shadow:0 6px 16px rgba(0,0,0,0.55)',
         'cursor:move',
         'user-select:none'
     ].join(';');
 
-    // Header Row: Title + Main Collapse Button (- / +)
+    // Full-Width Top Header Row
     const headerRow = document.createElement('div');
     headerRow.style.cssText = [
+        'width:100%',
         'display:flex',
         'align-items:center',
         'justify-content:space-between',
-        'background:rgba(127,29,29,0.28)',
-        'border:1px solid rgba(251,146,60,0.25)',
-        'border-radius:6px',
-        'padding:4px 7px'
+        'background:linear-gradient(90deg,rgba(153,27,27,0.45) 0%,rgba(88,28,135,0.45) 100%)',
+        'border-bottom:1px solid rgba(216,180,254,0.2)',
+        'padding:6px 8px',
+        'box-sizing:border-box'
     ].join(';');
 
     const titleWrap = document.createElement('div');
@@ -134,7 +136,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#fb7185;display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v1.14';
+    titleLabel.textContent = 'KuroMS Helper v1.15';
 
     titleWrap.appendChild(dot);
     titleWrap.appendChild(titleLabel);
@@ -160,8 +162,14 @@
 
     // Main Body Container (Hidden on Start)
     const bodyWrap = document.createElement('div');
-    bodyWrap.style.cssText = 'display:none;flex-direction:column;gap:4px;';
+    bodyWrap.style.cssText = 'display:none;flex-direction:column;gap:4px;padding:5px;box-sizing:border-box;';
     hud.appendChild(bodyWrap);
+
+    function setMainCollapsed(collapsed) {
+        mainCollapsed = Boolean(collapsed);
+        bodyWrap.style.display = mainCollapsed ? 'none' : 'flex';
+        collapseBtn.textContent = mainCollapsed ? '+' : '−';
+    }
 
     function makeToggleRow(labelText, initialBadge = 'Disabled') {
         const row = document.createElement('div');
@@ -230,12 +238,17 @@
         'justify-content:space-between',
         'padding:0 2px',
         'font-size:10.5px',
-        'font-weight:700',
-        'color:#e9d5ff'
+        'font-weight:700'
     ].join(';');
 
     const advTitle = document.createElement('span');
     advTitle.textContent = 'Advanced';
+    advTitle.style.cssText = [
+        'background:linear-gradient(90deg,#38bdf8 0%,#818cf8 100%)',
+        '-webkit-background-clip:text',
+        '-webkit-text-fill-color:transparent',
+        'letter-spacing:0.2px'
+    ].join(';');
 
     const advToggleBtn = document.createElement('button');
     advToggleBtn.textContent = '+';
@@ -457,9 +470,7 @@
 
     collapseBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        mainCollapsed = !mainCollapsed;
-        bodyWrap.style.display = mainCollapsed ? 'none' : 'flex';
-        collapseBtn.textContent = mainCollapsed ? '+' : '−';
+        setMainCollapsed(!mainCollapsed);
     });
 
     advToggleBtn.addEventListener('click', (e) => {
@@ -999,9 +1010,9 @@
         }
     }
 
-    // --- Press N Key 1 Time ---
-    function pressNOnce() {
-        dispatchSingleKey('n', 'KeyN', 78, 110);
+    // --- Press . Key 1 Time ---
+    function pressDotOnce() {
+        dispatchSingleKey('.', 'Period', 190, 46);
     }
 
     // --- Marker Detection ---
@@ -1098,7 +1109,7 @@
 
     function setSoloBotUI(enabled) {
         soloBotEnabled = Boolean(enabled);
-        setBadgeState(soloUi.badge, soloBotEnabled, soloBotEnabled ? 'Enabled' : 'Disabled');
+        setBadgeState(soloUi.badge, soloBotEnabled, soloBotEnabled ? 'Running' : 'Disabled');
         syncHeaderDot();
     }
 
@@ -1232,10 +1243,14 @@
                 timerId = null;
             }
 
-            // 2. Wait 5s, press N once, then auto-disable F6 / stop capture
+            // 2. Wait 5s -> press '.' -> disable F1 & F4 -> enable F5 -> collapse UI -> stop F6 capture
             pendingKeyTimer = setTimeout(() => {
                 pendingKeyTimer = null;
-                pressNOnce();
+                pressDotOnce();
+                setAutoMt(false, false);
+                stopAutoMaPot();
+                startAutoFishing();
+                setMainCollapsed(true);
                 sequenceRunning = false;
                 stopCapture(true);
             }, WAIT_BEFORE_KEY_MS);
