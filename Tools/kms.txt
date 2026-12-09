@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v1.8
+// @name         KuroMS Helper v1.9
 // @namespace    https://play.playkuro.com/
-// @version      1.8
+// @version      1.9
 // @match        https://play.playkuro.com/*
 // @grant        none
 // ==/UserScript==
@@ -23,7 +23,6 @@
     const MA_POT_INTERVAL_SEC = 5 * 60; // 5:00
     const FISHING_DOUBLE_PRESS_DELAY_MS = 5000; // 5s between first Y and second Y
     const FISHING_CYCLE_INTERVAL_SEC = 2 * 60; // 2:00 repeat cycle
-    const DIRECT_TOP_OFFSET_PX = 120;
 
     function loadBox(key, fallback) {
         try {
@@ -135,7 +134,7 @@
     dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:#fb7185;display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v1.8';
+    titleLabel.textContent = 'KuroMS Helper v1.9';
 
     titleWrap.appendChild(dot);
     titleWrap.appendChild(titleLabel);
@@ -496,7 +495,7 @@
         e.preventDefault();
     });
 
-    // --- Broadcast Key Helper (Targets window, document, body, canvases, and iframes) ---
+    // --- Broadcast Key Helper ---
     function getKeyTargets() {
         const targets = [window, document, document.body];
         if (document.activeElement && !targets.includes(document.activeElement)) {
@@ -529,8 +528,7 @@
             view: window
         };
 
-        const targets = getKeyTargets();
-        targets.forEach((target) => {
+        getKeyTargets().forEach((target) => {
             try {
                 target.dispatchEvent(new KeyboardEvent('keydown', { ...base, charCode: 0 }));
                 if (charCode > 0) {
@@ -538,7 +536,7 @@
                 }
                 target.dispatchEvent(new KeyboardEvent('keyup', { ...base, charCode: 0 }));
             } catch {
-                // ignore dispatch errors on specific targets
+                // ignore
             }
         });
     }
@@ -768,7 +766,6 @@
 
     function runFishingPressPair() {
         if (!autoFishingRunning) return;
-        console.log('[KuroMS Helper] F5 Fishing: Press Y (#1)');
         dispatchSingleKey('y', 'KeyY', 89, 121);
 
         if (fishingSecondPressTimer) {
@@ -778,7 +775,6 @@
         fishingSecondPressTimer = setTimeout(() => {
             fishingSecondPressTimer = null;
             if (!autoFishingRunning) return;
-            console.log('[KuroMS Helper] F5 Fishing: Press Y (#2 after 5s)');
             dispatchSingleKey('y', 'KeyY', 89, 121);
         }, FISHING_DOUBLE_PRESS_DELAY_MS);
     }
@@ -1171,16 +1167,38 @@
         toggleSoloBotF6();
     });
 
+    // Auto-compute video-to-viewport mapping so different resolutions/DPI/share modes align
+    function computeCaptureRect(box) {
+        const vw = Math.max(1, window.innerWidth);
+        const vh = Math.max(1, window.innerHeight);
+        const vidW = video.videoWidth;
+        const vidH = video.videoHeight;
+
+        const scaleX = vidW / vw;
+        const expectedViewportVideoH = vh * scaleX;
+
+        // If capturing an entire screen/window with browser top chrome (tabs/address bar),
+        // video height exceeds expected viewport height; top bar is typically the bulk of extra vertical space.
+        const extraVerticalPx = Math.max(0, vidH - expectedViewportVideoH);
+        const topChromeOffsetPx = extraVerticalPx > 8 ? extraVerticalPx * 0.72 : 0;
+
+        // If fullscreen/tab capture has slightly taller video aspect, scaleY maps vh cleanly;
+        // otherwise keep scaleX so aspect ratio isn't squished.
+        const usableVidH = Math.max(1, vidH - topChromeOffsetPx);
+        const scaleY = extraVerticalPx > 8 ? usableVidH / vh : scaleX;
+
+        const sx = Math.max(0, Math.min(vidW - 1, Math.floor(box.x * scaleX)));
+        const sy = Math.max(0, Math.min(vidH - 1, Math.floor(topChromeOffsetPx + box.y * scaleY)));
+        const sw = Math.max(1, Math.min(vidW - sx, Math.floor(box.w * scaleX)));
+        const sh = Math.max(1, Math.min(vidH - sy, Math.floor(box.h * scaleY)));
+
+        return { sx, sy, sw, sh };
+    }
+
     function scanOnce() {
         if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
 
-        const vw = Math.max(1, window.innerWidth);
-        const scale = video.videoWidth / vw;
-
-        const sx = Math.max(0, Math.floor(minimapBox.x * scale));
-        const sy = Math.max(0, Math.floor(minimapBox.y * scale + DIRECT_TOP_OFFSET_PX));
-        const sw = Math.max(1, Math.min(video.videoWidth - sx, Math.floor(minimapBox.w * scale)));
-        const sh = Math.max(1, Math.min(video.videoHeight - sy, Math.floor(minimapBox.h * scale)));
+        const { sx, sy, sw, sh } = computeCaptureRect(minimapBox);
 
         canvas.width = sw;
         canvas.height = sh;
