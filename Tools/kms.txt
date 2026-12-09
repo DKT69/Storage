@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v1.15
+// @name         KuroMS Helper v2.0
 // @namespace    https://play.playkuro.com/
-// @version      1.15
+// @version      2.0
 // @match        https://play.playkuro.com/*
 // @grant        none
 // ==/UserScript==
@@ -92,7 +92,7 @@
     let ctx = null;
     let timerId = null;
 
-    // --- Compact Single Unified Card (Width: 205px, Full-Width Top Header) ---
+    // --- 2026 Slate Glass + Aurora Theme HUD (Width: 205px) ---
     const hud = document.createElement('div');
     hud.style.cssText = [
         'position:fixed',
@@ -100,43 +100,50 @@
         'left:220px',
         'width:205px',
         'z-index:2147483647',
-        'background:linear-gradient(180deg,#25112b 0%,#160b1d 100%)',
-        'color:#f3e8ff',
-        'border:1px solid rgba(216,180,254,0.22)',
-        'border-radius:9px',
+        'background:linear-gradient(180deg,rgba(19,25,38,0.92) 0%,rgba(11,15,24,0.95) 100%)',
+        'backdrop-filter:blur(12px)',
+        '-webkit-backdrop-filter:blur(12px)',
+        'color:#e6edf7',
+        'border:1px solid rgba(148,163,184,0.22)',
+        'border-radius:10px',
         'padding:0',
         'overflow:hidden',
-        'font:10.5px/1.2 system-ui,-apple-system,sans-serif',
+        'font:10.5px/1.2 Inter,system-ui,-apple-system,sans-serif',
         'display:flex',
         'flex-direction:column',
         'gap:0',
         'box-sizing:border-box',
-        'box-shadow:0 6px 16px rgba(0,0,0,0.55)',
+        'box-shadow:0 10px 28px rgba(2,6,23,0.68),inset 0 1px 0 rgba(255,255,255,0.06)',
         'cursor:move',
         'user-select:none'
     ].join(';');
 
-    // Full-Width Top Header Row
+    // Full-Width Aurora Top Header Row
     const headerRow = document.createElement('div');
     headerRow.style.cssText = [
         'width:100%',
         'display:flex',
         'align-items:center',
         'justify-content:space-between',
-        'background:linear-gradient(90deg,rgba(153,27,27,0.45) 0%,rgba(88,28,135,0.45) 100%)',
-        'border-bottom:1px solid rgba(216,180,254,0.2)',
+        'background:linear-gradient(90deg,rgba(14,165,233,0.22) 0%,rgba(99,102,241,0.22) 100%)',
+        'border-bottom:1px solid rgba(148,163,184,0.18)',
         'padding:6px 8px',
         'box-sizing:border-box'
     ].join(';');
 
     const titleWrap = document.createElement('div');
-    titleWrap.style.cssText = 'display:flex;align-items:center;gap:5px;font-weight:700;font-size:11px;';
+    titleWrap.style.cssText = 'display:flex;align-items:center;gap:6px;font-weight:700;font-size:11px;letter-spacing:0.2px;';
 
     const dot = document.createElement('span');
-    dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#fb7185;display:inline-block;';
+    dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v1.15';
+    titleLabel.textContent = 'KuroMS Helper v2.0';
+    titleLabel.style.cssText = [
+        'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
+        '-webkit-background-clip:text',
+        '-webkit-text-fill-color:transparent'
+    ].join(';');
 
     titleWrap.appendChild(dot);
     titleWrap.appendChild(titleLabel);
@@ -148,10 +155,10 @@
         'cursor:pointer',
         'width:19px',
         'height:17px',
-        'border-radius:4px',
-        'border:1px solid rgba(255,255,255,0.22)',
-        'background:rgba(255,255,255,0.08)',
-        'color:#fff',
+        'border-radius:5px',
+        'border:1px solid rgba(148,163,184,0.28)',
+        'background:rgba(30,41,59,0.75)',
+        'color:#e2e8f0',
         'font:bold 11px/1 monospace',
         'padding:0'
     ].join(';');
@@ -162,7 +169,7 @@
 
     // Main Body Container (Hidden on Start)
     const bodyWrap = document.createElement('div');
-    bodyWrap.style.cssText = 'display:none;flex-direction:column;gap:4px;padding:5px;box-sizing:border-box;';
+    bodyWrap.style.cssText = 'display:none;flex-direction:column;gap:4px;padding:6px;box-sizing:border-box;';
     hud.appendChild(bodyWrap);
 
     function setMainCollapsed(collapsed) {
@@ -178,15 +185,16 @@
             'display:flex',
             'align-items:center',
             'justify-content:space-between',
-            'background:rgba(255,255,255,0.04)',
-            'border:1px solid rgba(255,255,255,0.12)',
-            'border-radius:6px',
-            'padding:4px 7px'
+            'background:rgba(30,41,59,0.48)',
+            'border:1px solid rgba(148,163,184,0.14)',
+            'border-radius:7px',
+            'padding:4px 7px',
+            'transition:background 0.15s ease,border-color 0.15s ease'
         ].join(';');
 
         const left = document.createElement('span');
         left.textContent = labelText;
-        left.style.cssText = 'font-weight:600;';
+        left.style.cssText = 'font-weight:600;color:#e2e8f0;';
 
         const badge = document.createElement('span');
         badge.textContent = initialBadge;
@@ -196,9 +204,9 @@
             'font-family:monospace',
             'padding:1.5px 6px',
             'border-radius:999px',
-            'background:rgba(244,114,182,0.16)',
-            'color:#f472b6',
-            'border:1px solid rgba(244,114,182,0.35)'
+            'background:rgba(100,116,139,0.2)',
+            'color:#94a3b8',
+            'border:1px solid rgba(148,163,184,0.25)'
         ].join(';');
 
         row.appendChild(left);
@@ -225,10 +233,10 @@
         'display:flex',
         'flex-direction:column',
         'gap:4px',
-        'background:rgba(255,255,255,0.025)',
-        'border:1px solid rgba(255,255,255,0.1)',
-        'border-radius:7px',
-        'padding:4px'
+        'background:rgba(15,23,42,0.58)',
+        'border:1px solid rgba(56,189,248,0.2)',
+        'border-radius:8px',
+        'padding:5px'
     ].join(';');
 
     const advHeader = document.createElement('div');
@@ -244,10 +252,10 @@
     const advTitle = document.createElement('span');
     advTitle.textContent = 'Advanced';
     advTitle.style.cssText = [
-        'background:linear-gradient(90deg,#38bdf8 0%,#818cf8 100%)',
+        'background:linear-gradient(90deg,#22d3ee 0%,#a78bfa 100%)',
         '-webkit-background-clip:text',
         '-webkit-text-fill-color:transparent',
-        'letter-spacing:0.2px'
+        'letter-spacing:0.35px'
     ].join(';');
 
     const advToggleBtn = document.createElement('button');
@@ -258,9 +266,9 @@
         'width:18px',
         'height:16px',
         'border-radius:4px',
-        'border:1px solid rgba(255,255,255,0.2)',
-        'background:rgba(255,255,255,0.08)',
-        'color:#fff',
+        'border:1px solid rgba(148,163,184,0.26)',
+        'background:rgba(30,41,59,0.8)',
+        'color:#e2e8f0',
         'font:bold 10.5px/1 monospace',
         'padding:0'
     ].join(';');
@@ -276,7 +284,7 @@
     // (F6) Solo Bot Row inside Advanced
     const soloUi = makeToggleRow('(F6) Solo Bot', 'Disabled');
     soloUi.row.style.padding = '3.5px 6px';
-    soloUi.row.style.borderRadius = '5px';
+    soloUi.row.style.borderRadius = '6px';
     advBody.appendChild(soloUi.row);
 
     // Compact Capture Preview Box inside Advanced
@@ -287,9 +295,9 @@
         'width:185px',
         'height:56px',
         'display:block',
-        'background:#050507',
-        'border:1px solid rgba(255,255,255,0.14)',
-        'border-radius:5px',
+        'background:#050811',
+        'border:1px solid rgba(56,189,248,0.22)',
+        'border-radius:6px',
         'image-rendering:pixelated',
         'box-sizing:border-box'
     ].join(';');
@@ -302,15 +310,15 @@
         'display:flex',
         'align-items:center',
         'justify-content:space-between',
-        'background:rgba(255,255,255,0.04)',
-        'border:1px solid rgba(255,255,255,0.12)',
-        'border-radius:5px',
+        'background:rgba(30,41,59,0.5)',
+        'border:1px solid rgba(148,163,184,0.14)',
+        'border-radius:6px',
         'padding:3.5px 6px'
     ].join(';');
 
     const enemyLabel = document.createElement('span');
     enemyLabel.textContent = 'Enemy count:';
-    enemyLabel.style.cssText = 'font-weight:600;';
+    enemyLabel.style.cssText = 'font-weight:600;color:#cbd5e1;';
 
     const enemyValue = document.createElement('span');
     enemyValue.textContent = '0';
@@ -320,9 +328,9 @@
         'font:bold 10px monospace',
         'padding:1px 6px',
         'border-radius:999px',
-        'color:#7CFC00',
-        'background:rgba(124,252,0,0.12)',
-        'border:1px solid rgba(124,252,0,0.3)'
+        'color:#34d399',
+        'background:rgba(16,185,129,0.14)',
+        'border:1px solid rgba(52,211,153,0.32)'
     ].join(';');
 
     enemyRow.appendChild(enemyLabel);
@@ -339,9 +347,9 @@
         b.style.cssText = [
             'cursor:pointer',
             `background:${bg}`,
-            'color:#fff',
-            'border:none',
-            'border-radius:5px',
+            'color:#f8fafc',
+            'border:1px solid rgba(255,255,255,0.12)',
+            'border-radius:6px',
             'padding:4px 5px',
             'font:bold 10px monospace',
             'white-space:nowrap'
@@ -349,8 +357,8 @@
         return b;
     }
 
-    const selectMapBtn = makeActionBtn('Map Box', '#4a5568');
-    const selectClickBtn = makeActionBtn('Click Box', '#9c4221');
+    const selectMapBtn = makeActionBtn('Map Box', '#0284c7');
+    const selectClickBtn = makeActionBtn('Click Box', '#4f46e5');
 
     actionRow.appendChild(selectMapBtn);
     actionRow.appendChild(selectClickBtn);
@@ -366,9 +374,9 @@
         'display:flex',
         'align-items:center',
         'justify-content:space-between',
-        'background:rgba(255,255,255,0.04)',
-        'border:1px solid rgba(255,255,255,0.12)',
-        'border-radius:6px',
+        'background:rgba(30,41,59,0.48)',
+        'border:1px solid rgba(148,163,184,0.14)',
+        'border-radius:7px',
         'padding:4px 7px',
         'font-family:monospace',
         'font-size:9.5px'
@@ -376,7 +384,7 @@
 
     const ipText = document.createElement('span');
     ipText.textContent = 'Public IP : Loading...';
-    ipText.style.cssText = 'color:#e9d5ff;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    ipText.style.cssText = 'color:#bae6fd;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 
     ipRow.appendChild(ipText);
     bodyWrap.appendChild(ipRow);
@@ -439,32 +447,35 @@
             autoBuffRunning ||
             autoMaPotRunning ||
             autoFishingRunning;
-        dot.style.background = anyActive ? '#4ade80' : '#fb7185';
+        dot.style.background = anyActive ? '#34d399' : '#f43f5e';
+        dot.style.boxShadow = anyActive
+            ? '0 0 8px rgba(52,211,153,0.7)'
+            : '0 0 8px rgba(244,63,94,0.65)';
     }
 
     function setBadgeState(badge, active, textOverride = null) {
         badge.textContent = textOverride !== null ? textOverride : (active ? 'Running' : 'Disabled');
         if (active) {
-            badge.style.color = '#4ade80';
-            badge.style.background = 'rgba(74,222,128,0.16)';
-            badge.style.borderColor = 'rgba(74,222,128,0.35)';
+            badge.style.color = '#34d399';
+            badge.style.background = 'rgba(16,185,129,0.16)';
+            badge.style.borderColor = 'rgba(52,211,153,0.36)';
         } else {
-            badge.style.color = '#f472b6';
-            badge.style.background = 'rgba(244,114,182,0.16)';
-            badge.style.borderColor = 'rgba(244,114,182,0.35)';
+            badge.style.color = '#94a3b8';
+            badge.style.background = 'rgba(100,116,139,0.2)';
+            badge.style.borderColor = 'rgba(148,163,184,0.25)';
         }
     }
 
     function updateEnemyUI(enemyCount = 0) {
         enemyValue.textContent = String(enemyCount);
         if (enemyCount > 0) {
-            enemyValue.style.color = '#ff6b6b';
-            enemyValue.style.background = 'rgba(255,107,107,0.16)';
-            enemyValue.style.borderColor = 'rgba(255,107,107,0.4)';
+            enemyValue.style.color = '#fb7185';
+            enemyValue.style.background = 'rgba(244,63,94,0.18)';
+            enemyValue.style.borderColor = 'rgba(251,113,133,0.4)';
         } else {
-            enemyValue.style.color = '#7CFC00';
-            enemyValue.style.background = 'rgba(124,252,0,0.12)';
-            enemyValue.style.borderColor = 'rgba(124,252,0,0.3)';
+            enemyValue.style.color = '#34d399';
+            enemyValue.style.background = 'rgba(16,185,129,0.14)';
+            enemyValue.style.borderColor = 'rgba(52,211,153,0.32)';
         }
     }
 
@@ -863,12 +874,12 @@
         return { el, handle };
     }
 
-    const mapOverlay = createBoxOverlay('#00f5d4', 'rgba(0,245,212,0.12)');
-    const clickOverlay = createBoxOverlay('#f6ad55', 'rgba(246,173,85,0.18)');
+    const mapOverlay = createBoxOverlay('#22d3ee', 'rgba(34,211,238,0.12)');
+    const clickOverlay = createBoxOverlay('#a78bfa', 'rgba(167,139,250,0.18)');
 
     function hideMapOverlay() {
         mapOverlay.el.style.display = 'none';
-        selectMapBtn.style.background = '#4a5568';
+        selectMapBtn.style.background = '#0284c7';
         selectMapBtn.textContent = 'Map Box';
     }
 
@@ -965,7 +976,7 @@
     selectClickBtn.addEventListener('click', () => {
         const showing = clickOverlay.el.style.display !== 'none';
         clickOverlay.el.style.display = showing ? 'none' : 'block';
-        selectClickBtn.style.background = showing ? '#9c4221' : '#dd6b20';
+        selectClickBtn.style.background = showing ? '#4f46e5' : '#7c3aed';
         selectClickBtn.textContent = showing ? 'Click Box' : 'Done Click';
         if (showing) saveBox(CLICK_STORAGE_KEY, clickBox);
     });
@@ -1184,15 +1195,10 @@
         const vidH = video.videoHeight;
 
         const scaleX = vidW / vw;
-        const expectedViewportVideoH = vh * scaleX;
-        const extraVerticalPx = Math.max(0, vidH - expectedViewportVideoH);
-
-        const topChromeOffsetPx = extraVerticalPx > 12 ? extraVerticalPx : 0;
-        const usableVidH = Math.max(1, vidH - topChromeOffsetPx);
-        const scaleY = extraVerticalPx > 12 ? usableVidH / vh : scaleX;
+        const scaleY = vidH / vh;
 
         const sx = Math.max(0, Math.min(vidW - 1, Math.floor(box.x * scaleX)));
-        const sy = Math.max(0, Math.min(vidH - 1, Math.floor(topChromeOffsetPx + box.y * scaleY)));
+        const sy = Math.max(0, Math.min(vidH - 1, Math.floor(box.y * scaleY)));
         const sw = Math.max(1, Math.min(vidW - sx, Math.floor(box.w * scaleX)));
         const sh = Math.max(1, Math.min(vidH - sy, Math.floor(box.h * scaleY)));
 
@@ -1202,7 +1208,7 @@
     function drawCenteredPreview(sourceCanvas) {
         const pw = previewCanvas.width;
         const ph = previewCanvas.height;
-        previewCtx.fillStyle = '#050507';
+        previewCtx.fillStyle = '#050811';
         previewCtx.fillRect(0, 0, pw, ph);
 
         if (!sourceCanvas.width || !sourceCanvas.height) return;
