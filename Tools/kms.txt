@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v1.10
+// @name         KuroMS Helper v1.11
 // @namespace    https://play.playkuro.com/
-// @version      1.10
+// @version      1.11
 // @match        https://play.playkuro.com/*
 // @grant        none
 // ==/UserScript==
@@ -134,7 +134,7 @@
     dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:#fb7185;display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v1.10';
+    titleLabel.textContent = 'KuroMS Helper v1.11';
 
     titleWrap.appendChild(dot);
     titleWrap.appendChild(titleLabel);
@@ -820,8 +820,8 @@
         toggleAutoFishingF5();
     });
 
-    // --- Helper to build a draggable & resizable box overlay ---
-    function createBoxOverlay(borderColor, fillColor, tagText) {
+    // --- Clean Box Overlay (No floating label so it doesn't clutter or get captured) ---
+    function createBoxOverlay(borderColor, fillColor) {
         const el = document.createElement('div');
         el.style.cssText = [
             'position:fixed',
@@ -832,21 +832,6 @@
             'box-sizing:border-box',
             'cursor:move',
             'user-select:none'
-        ].join(';');
-
-        const tag = document.createElement('div');
-        tag.textContent = tagText;
-        tag.style.cssText = [
-            'position:absolute',
-            'top:-17px',
-            'left:0',
-            `background:${borderColor}`,
-            'color:#000',
-            'font:bold 9.5px/1.15 monospace',
-            'padding:1px 4px',
-            'border-radius:3px',
-            'white-space:nowrap',
-            'pointer-events:none'
         ].join(';');
 
         const handle = document.createElement('div');
@@ -862,14 +847,19 @@
             'cursor:nwse-resize'
         ].join(';');
 
-        el.appendChild(tag);
         el.appendChild(handle);
         document.body.appendChild(el);
         return { el, handle };
     }
 
-    const mapOverlay = createBoxOverlay('#00f5d4', 'rgba(0,245,212,0.12)', 'Minimap • Corner to resize');
-    const clickOverlay = createBoxOverlay('#f6ad55', 'rgba(246,173,85,0.18)', 'Click Target • Corner to resize');
+    const mapOverlay = createBoxOverlay('#00f5d4', 'rgba(0,245,212,0.12)');
+    const clickOverlay = createBoxOverlay('#f6ad55', 'rgba(246,173,85,0.18)');
+
+    function hideMapOverlay() {
+        mapOverlay.el.style.display = 'none';
+        selectMapBtn.style.background = '#4a5568';
+        selectMapBtn.textContent = 'Map Box';
+    }
 
     function syncBoxesUI() {
         mapOverlay.el.style.left = `${Math.round(minimapBox.x)}px`;
@@ -951,10 +941,14 @@
 
     selectMapBtn.addEventListener('click', () => {
         const showing = mapOverlay.el.style.display !== 'none';
-        mapOverlay.el.style.display = showing ? 'none' : 'block';
-        selectMapBtn.style.background = showing ? '#4a5568' : '#0d9488';
-        selectMapBtn.textContent = showing ? 'Map Box' : 'Done Map';
-        if (showing) saveBox(MINIMAP_STORAGE_KEY, minimapBox);
+        if (showing) {
+            hideMapOverlay();
+            saveBox(MINIMAP_STORAGE_KEY, minimapBox);
+        } else {
+            mapOverlay.el.style.display = 'block';
+            selectMapBtn.style.background = '#0d9488';
+            selectMapBtn.textContent = 'Done Map';
+        }
     });
 
     selectClickBtn.addEventListener('click', () => {
@@ -1127,6 +1121,12 @@
 
     async function startCapture() {
         try {
+            // Hide overlay & save box before starting capture so the box itself isn't over the frame
+            if (mapOverlay.el.style.display !== 'none') {
+                hideMapOverlay();
+                saveBox(MINIMAP_STORAGE_KEY, minimapBox);
+            }
+
             firedOnce = false;
             sequenceRunning = false;
             if (pendingKeyTimer) {
@@ -1167,7 +1167,6 @@
         toggleSoloBotF6();
     });
 
-    // Auto-map browser viewport coordinates onto the captured video frame
     function computeCaptureRect(box) {
         const vw = Math.max(1, window.innerWidth);
         const vh = Math.max(1, window.innerHeight);
@@ -1175,17 +1174,10 @@
         const vidH = video.videoHeight;
 
         const scaleX = vidW / vw;
-        const expectedViewportVideoH = vh * scaleX;
-        const extraVerticalPx = Math.max(0, vidH - expectedViewportVideoH);
-
-        // When sharing an entire screen/window with browser tabs/address bar above the page,
-        // estimate top bar offset without over-shifting tab/window captures.
-        const topChromeOffsetPx = extraVerticalPx > 12 ? extraVerticalPx * 0.5 : 0;
-        const usableVidH = Math.max(1, vidH - topChromeOffsetPx);
-        const scaleY = extraVerticalPx > 12 ? usableVidH / vh : scaleX;
+        const scaleY = vidH / vh;
 
         const sx = Math.max(0, Math.min(vidW - 1, Math.floor(box.x * scaleX)));
-        const sy = Math.max(0, Math.min(vidH - 1, Math.floor(topChromeOffsetPx + box.y * scaleY)));
+        const sy = Math.max(0, Math.min(vidH - 1, Math.floor(box.y * scaleY)));
         const sw = Math.max(1, Math.min(vidW - sx, Math.floor(box.w * scaleX)));
         const sh = Math.max(1, Math.min(vidH - sy, Math.floor(box.h * scaleY)));
 
@@ -1199,15 +1191,7 @@
 
         canvas.width = sw;
         canvas.height = sh;
-
-        const prevMapDisp = mapOverlay.el.style.display;
-        if (prevMapDisp !== 'none') {
-            mapOverlay.el.style.display = 'none';
-        }
         ctx.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
-        if (prevMapDisp !== 'none') {
-            mapOverlay.el.style.display = prevMapDisp;
-        }
 
         previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
         previewCtx.drawImage(canvas, 0, 0, previewCanvas.width, previewCanvas.height);
