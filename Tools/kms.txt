@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v1.11
+// @name         KuroMS Helper v1.12
 // @namespace    https://play.playkuro.com/
-// @version      1.11
+// @version      1.12
 // @match        https://play.playkuro.com/*
 // @grant        none
 // ==/UserScript==
@@ -134,7 +134,7 @@
     dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:#fb7185;display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v1.11';
+    titleLabel.textContent = 'KuroMS Helper v1.12';
 
     titleWrap.appendChild(dot);
     titleWrap.appendChild(titleLabel);
@@ -820,7 +820,7 @@
         toggleAutoFishingF5();
     });
 
-    // --- Clean Box Overlay (No floating label so it doesn't clutter or get captured) ---
+    // --- Clean Box Overlay ---
     function createBoxOverlay(borderColor, fillColor) {
         const el = document.createElement('div');
         el.style.cssText = [
@@ -1121,7 +1121,6 @@
 
     async function startCapture() {
         try {
-            // Hide overlay & save box before starting capture so the box itself isn't over the frame
             if (mapOverlay.el.style.display !== 'none') {
                 hideMapOverlay();
                 saveBox(MINIMAP_STORAGE_KEY, minimapBox);
@@ -1184,6 +1183,22 @@
         return { sx, sy, sw, sh };
     }
 
+    function drawCenteredPreview(sourceCanvas) {
+        const pw = previewCanvas.width;
+        const ph = previewCanvas.height;
+        previewCtx.fillStyle = '#050507';
+        previewCtx.fillRect(0, 0, pw, ph);
+
+        if (!sourceCanvas.width || !sourceCanvas.height) return;
+        const ratio = Math.min(pw / sourceCanvas.width, ph / sourceCanvas.height);
+        const drawW = Math.max(1, Math.round(sourceCanvas.width * ratio));
+        const drawH = Math.max(1, Math.round(sourceCanvas.height * ratio));
+        const dx = Math.floor((pw - drawW) / 2);
+        const dy = Math.floor((ph - drawH) / 2);
+
+        previewCtx.drawImage(sourceCanvas, 0, 0, sourceCanvas.width, sourceCanvas.height, dx, dy, drawW, drawH);
+    }
+
     function scanOnce() {
         if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
 
@@ -1193,8 +1208,7 @@
         canvas.height = sh;
         ctx.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
 
-        previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
-        previewCtx.drawImage(canvas, 0, 0, previewCanvas.width, previewCanvas.height);
+        drawCenteredPreview(canvas);
 
         const imgData = ctx.getImageData(0, 0, sw, sh);
         const { enemyCount } = analyzeMinimap(imgData);
