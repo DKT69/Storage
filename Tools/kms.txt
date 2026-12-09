@@ -15,8 +15,8 @@
     const DEFAULT_MINIMAP_BOX = { x: 24, y: 155, w: 195, h: 52 };
     const DEFAULT_CLICK_BOX = { x: 300, y: 300, w: 70, h: 32 };
 
-    // 如果预览画面偏上（抓到框上方），把正数调大（例如 18 或 28）；偏下则填负数（例如 -12）
-    const TOP_Y_OFFSET_PX = 22;
+    // 基于 v1.15 稳定算法后的额外微调（正数向下，负数向上）
+    const TOP_Y_OFFSET_PX = 0;
 
     const SCAN_INTERVAL_MS = 120;
     const WAIT_BEFORE_KEY_MS = 5000;
@@ -1191,25 +1191,28 @@
         toggleSoloBotF6();
     });
 
+    // 沿用 v1.15 的视口/顶栏偏移计算，再叠加 TOP_Y_OFFSET_PX 微调
     function computeCaptureRect(box) {
         const vw = Math.max(1, window.innerWidth);
         const vh = Math.max(1, window.innerHeight);
         const vidW = video.videoWidth;
         const vidH = video.videoHeight;
 
-        const rect = mapOverlay.el.getBoundingClientRect();
-        const boxX = (rect.width > 0 && rect.height > 0) ? rect.left : box.x;
-        const boxY = (rect.width > 0 && rect.height > 0) ? rect.top : box.y;
-        const boxW = (rect.width > 0 && rect.height > 0) ? rect.width : box.w;
-        const boxH = (rect.width > 0 && rect.height > 0) ? rect.height : box.h;
-
         const scaleX = vidW / vw;
-        const scaleY = vidH / vh;
+        const expectedViewportVideoH = vh * scaleX;
+        const extraVerticalPx = Math.max(0, vidH - expectedViewportVideoH);
 
-        const sx = Math.max(0, Math.min(vidW - 1, Math.floor(boxX * scaleX)));
-        const sy = Math.max(0, Math.min(vidH - 1, Math.floor((boxY + TOP_Y_OFFSET_PX) * scaleY)));
-        const sw = Math.max(1, Math.min(vidW - sx, Math.floor(boxW * scaleX)));
-        const sh = Math.max(1, Math.min(vidH - sy, Math.floor(boxH * scaleY)));
+        const topChromeOffsetPx = extraVerticalPx > 12 ? extraVerticalPx : 0;
+        const usableVidH = Math.max(1, vidH - topChromeOffsetPx);
+        const scaleY = extraVerticalPx > 12 ? usableVidH / vh : scaleX;
+
+        const sx = Math.max(0, Math.min(vidW - 1, Math.floor(box.x * scaleX)));
+        const sy = Math.max(
+            0,
+            Math.min(vidH - 1, Math.floor(topChromeOffsetPx + (box.y + TOP_Y_OFFSET_PX) * scaleY))
+        );
+        const sw = Math.max(1, Math.min(vidW - sx, Math.floor(box.w * scaleX)));
+        const sh = Math.max(1, Math.min(vidH - sy, Math.floor(box.h * scaleY)));
 
         return { sx, sy, sw, sh };
     }
