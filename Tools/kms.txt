@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v2.1
+// @name         KuroMS Helper v2.2
 // @namespace    https://play.playkuro.com/
-// @version      2.1
+// @version      2.2
 // @match        https://play.playkuro.com/*
 // @grant        none
 // ==/UserScript==
@@ -15,7 +15,7 @@
     const DEFAULT_MINIMAP_BOX = { x: 24, y: 155, w: 195, h: 52 };
     const DEFAULT_CLICK_BOX = { x: 300, y: 300, w: 70, h: 32 };
 
-    // 基于 v1.15 稳定算法后的额外微调（正数向下，负数向上）
+    // Fine-tune vertical capture offset on top of v1.15 calculation (+ down, - up)
     const TOP_Y_OFFSET_PX = 0;
 
     const SCAN_INTERVAL_MS = 120;
@@ -26,6 +26,13 @@
     const MA_POT_INTERVAL_SEC = 5 * 60; // 5:00
     const FISHING_DOUBLE_PRESS_DELAY_MS = 5000; // 5s between first Y and second Y
     const FISHING_CYCLE_INTERVAL_SEC = 2 * 60; // 2:00 repeat cycle
+
+    // Auto Buff Echo timings
+    const ECHO_INITIAL_WAIT_MS = 5000;
+    const ECHO_HOLD_DURATION_MS = 5000;
+    const ECHO_BETWEEN_KEYS_WAIT_MS = 2000;
+    const ECHO_HOLD_PULSE_MS = 80;
+    const ECHO_COOLDOWN_SEC = 25 * 60; // 25:00
 
     function loadBox(key, fallback) {
         try {
@@ -81,6 +88,14 @@
     let fishingRemainingSec = FISHING_CYCLE_INTERVAL_SEC;
     let fishingSecondPressTimer = null;
     let fishingTicker = null;
+
+    let buffEchoEnabled = false;
+    let echoRemainingSec = ECHO_COOLDOWN_SEC;
+    let echoStepTimer = null;
+    let echoHoldPulseTimer = null;
+    let echoHoldStopTimer = null;
+    let echoCooldownTicker = null;
+    let activeHeldEchoKey = null;
 
     let soloBotEnabled = false;
     let mainCollapsed = true;
@@ -141,7 +156,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v2.1';
+    titleLabel.textContent = 'KuroMS Helper v2.2';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -289,6 +304,63 @@
     soloUi.row.style.padding = '3.5px 6px';
     soloUi.row.style.borderRadius = '6px';
     advBody.appendChild(soloUi.row);
+
+    // Auto Buff Echo Tick Box Row inside Advanced (below F6, no hotkey)
+    const echoRow = document.createElement('div');
+    echoRow.style.cssText = [
+        'cursor:pointer',
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'background:rgba(30,41,59,0.48)',
+        'border:1px solid rgba(148,163,184,0.14)',
+        'border-radius:6px',
+        'padding:3.5px 6px'
+    ].join(';');
+
+    const echoLeft = document.createElement('label');
+    echoLeft.style.cssText = [
+        'cursor:pointer',
+        'display:flex',
+        'align-items:center',
+        'gap:5px',
+        'font-weight:600',
+        'color:#e2e8f0',
+        'margin:0'
+    ].join(';');
+
+    const echoCheckbox = document.createElement('input');
+    echoCheckbox.type = 'checkbox';
+    echoCheckbox.style.cssText = [
+        'cursor:pointer',
+        'width:12px',
+        'height:12px',
+        'margin:0',
+        'accent-color:#22d3ee'
+    ].join(';');
+
+    const echoLabelText = document.createElement('span');
+    echoLabelText.textContent = 'Auto Buff Echo';
+
+    echoLeft.appendChild(echoCheckbox);
+    echoLeft.appendChild(echoLabelText);
+
+    const echoBadge = document.createElement('span');
+    echoBadge.textContent = 'Disabled';
+    echoBadge.style.cssText = [
+        'font-size:9.5px',
+        'font-weight:700',
+        'font-family:monospace',
+        'padding:1.5px 6px',
+        'border-radius:999px',
+        'background:rgba(100,116,139,0.2)',
+        'color:#94a3b8',
+        'border:1px solid rgba(148,163,184,0.25)'
+    ].join(';');
+
+    echoRow.appendChild(echoLeft);
+    echoRow.appendChild(echoBadge);
+    advBody.appendChild(echoRow);
 
     // Compact Capture Preview Box inside Advanced
     const previewCanvas = document.createElement('canvas');
@@ -449,7 +521,8 @@
             autoStRunning ||
             autoBuffRunning ||
             autoMaPotRunning ||
-            autoFishingRunning;
+            autoFishingRunning ||
+            buffEchoEnabled;
         dot.style.background = anyActive ? '#34d399' : '#f43f5e';
         dot.style.boxShadow = anyActive
             ? '0 0 8px rgba(52,211,153,0.7)'
@@ -503,6 +576,7 @@
         autoMaPotUi.row,
         autoFishingUi.row,
         soloUi.row,
+        echoRow,
         ipRow
     ];
     hud.addEventListener('mousedown', (e) => {
@@ -573,6 +647,29 @@
             keyCode,
             which: keyCode,
             charCode: type === 'keypress' ? charCode : 0,
+            repeat,
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            view: window
+        };
+
+        getKeyTargets().forEach((target) => {
+            try {
+                target.dispatchEvent(new KeyboardEvent(type, keyOpts));
+            } catch {
+                // ignore
+            }
+        });
+    }
+
+    function dispatchHeldKeyEvent(type, keySpec, repeat = false) {
+        const keyOpts = {
+            key: keySpec.key,
+            code: keySpec.code,
+            keyCode: keySpec.keyCode,
+            which: keySpec.keyCode,
+            charCode: 0,
             repeat,
             bubbles: true,
             cancelable: true,
@@ -843,6 +940,134 @@
     autoFishingUi.row.addEventListener('click', (e) => {
         e.stopPropagation();
         toggleAutoFishingF5();
+    });
+
+    // --- Auto Buff Echo (Tick box, no hotkey: 5s wait -> hold PageUp 5s -> 2s wait -> hold Insert 5s -> 25:00 cooldown) ---
+    const PAGE_UP_KEY = { key: 'PageUp', code: 'PageUp', keyCode: 33 };
+    const INSERT_KEY = { key: 'Insert', code: 'Insert', keyCode: 45 };
+
+    function stopHoldingEchoKey() {
+        if (echoHoldPulseTimer) {
+            clearInterval(echoHoldPulseTimer);
+            echoHoldPulseTimer = null;
+        }
+        if (echoHoldStopTimer) {
+            clearTimeout(echoHoldStopTimer);
+            echoHoldStopTimer = null;
+        }
+        if (activeHeldEchoKey) {
+            const releasedKey = activeHeldEchoKey;
+            activeHeldEchoKey = null;
+            dispatchHeldKeyEvent('keyup', releasedKey, false);
+        }
+    }
+
+    function clearEchoTimers() {
+        if (echoStepTimer) {
+            clearTimeout(echoStepTimer);
+            echoStepTimer = null;
+        }
+        if (echoCooldownTicker) {
+            clearInterval(echoCooldownTicker);
+            echoCooldownTicker = null;
+        }
+        stopHoldingEchoKey();
+    }
+
+    function holdKeyForDuration(keySpec, durationMs, onDone) {
+        stopHoldingEchoKey();
+        if (!buffEchoEnabled) return;
+
+        activeHeldEchoKey = keySpec;
+        dispatchHeldKeyEvent('keydown', keySpec, false);
+
+        echoHoldPulseTimer = setInterval(() => {
+            if (!buffEchoEnabled || activeHeldEchoKey !== keySpec) return;
+            dispatchHeldKeyEvent('keydown', keySpec, true);
+        }, ECHO_HOLD_PULSE_MS);
+
+        echoHoldStopTimer = setTimeout(() => {
+            echoHoldStopTimer = null;
+            stopHoldingEchoKey();
+            if (!buffEchoEnabled) return;
+            if (typeof onDone === 'function') onDone();
+        }, durationMs);
+    }
+
+    function startEchoCooldownTimer() {
+        if (echoCooldownTicker) {
+            clearInterval(echoCooldownTicker);
+            echoCooldownTicker = null;
+        }
+        echoRemainingSec = ECHO_COOLDOWN_SEC;
+        setBadgeState(echoBadge, true, formatMMSS(echoRemainingSec));
+
+        echoCooldownTicker = setInterval(() => {
+            if (!buffEchoEnabled) return;
+            echoRemainingSec--;
+            if (echoRemainingSec <= 0) {
+                clearInterval(echoCooldownTicker);
+                echoCooldownTicker = null;
+                runEchoSequence();
+                return;
+            }
+            setBadgeState(echoBadge, true, formatMMSS(echoRemainingSec));
+        }, 1000);
+    }
+
+    function runEchoSequence() {
+        if (!buffEchoEnabled) return;
+        clearEchoTimers();
+        setBadgeState(echoBadge, true, 'Wait 5s');
+
+        echoStepTimer = setTimeout(() => {
+            echoStepTimer = null;
+            if (!buffEchoEnabled) return;
+            setBadgeState(echoBadge, true, 'PgUp 5s');
+
+            holdKeyForDuration(PAGE_UP_KEY, ECHO_HOLD_DURATION_MS, () => {
+                if (!buffEchoEnabled) return;
+                setBadgeState(echoBadge, true, 'Wait 2s');
+
+                echoStepTimer = setTimeout(() => {
+                    echoStepTimer = null;
+                    if (!buffEchoEnabled) return;
+                    setBadgeState(echoBadge, true, 'Ins 5s');
+
+                    holdKeyForDuration(INSERT_KEY, ECHO_HOLD_DURATION_MS, () => {
+                        if (!buffEchoEnabled) return;
+                        startEchoCooldownTimer();
+                    });
+                }, ECHO_BETWEEN_KEYS_WAIT_MS);
+            });
+        }, ECHO_INITIAL_WAIT_MS);
+    }
+
+    function setBuffEchoEnabled(enabled) {
+        const next = Boolean(enabled);
+        buffEchoEnabled = next;
+        echoCheckbox.checked = next;
+
+        if (next) {
+            runEchoSequence();
+        } else {
+            clearEchoTimers();
+            echoRemainingSec = ECHO_COOLDOWN_SEC;
+            setBadgeState(echoBadge, false, 'Disabled');
+        }
+        syncHeaderDot();
+    }
+
+    echoCheckbox.addEventListener('change', (e) => {
+        e.stopPropagation();
+        setBuffEchoEnabled(echoCheckbox.checked);
+    });
+
+    echoRow.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (e.target !== echoCheckbox) {
+            setBuffEchoEnabled(!buffEchoEnabled);
+        }
     });
 
     // --- Clean Box Overlay ---
@@ -1124,6 +1349,9 @@
     function setSoloBotUI(enabled) {
         soloBotEnabled = Boolean(enabled);
         setBadgeState(soloUi.badge, soloBotEnabled, soloBotEnabled ? 'Running' : 'Disabled');
+        if (!soloBotEnabled && buffEchoEnabled) {
+            setBuffEchoEnabled(false);
+        }
         syncHeaderDot();
     }
 
@@ -1191,7 +1419,6 @@
         toggleSoloBotF6();
     });
 
-    // 沿用 v1.15 的视口/顶栏偏移计算，再叠加 TOP_Y_OFFSET_PX 微调
     function computeCaptureRect(box) {
         const vw = Math.max(1, window.innerWidth);
         const vh = Math.max(1, window.innerHeight);
