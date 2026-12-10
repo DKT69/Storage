@@ -1,4 +1,4 @@
-// ==UserScript==
+// ==UserScript==123
 // @name         KuroMS Helper v2.4
 // @namespace    https://play.playkuro.com/
 // @version      2.4
