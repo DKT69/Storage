@@ -1,4 +1,4 @@
-$LogPolls = $false
+$LogPolls =$false
 
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://127.0.0.1:8765/")
@@ -8,87 +8,122 @@ $nowStr = (Get-Date).ToString("HH:mm:ss")
 Write-Host "[$nowStr] [KuroMS Relay] Listening on http://127.0.0.1:8765 (Ctrl+C to stop)"
 
 $lastTriggerId = 0
-$lastTs = 0
-$lastEnemyCount = 0
+$lastTs = 0$lastEnemyCount = 0
+
+# Track active helper instances by clientId -> last seen UTC timestamp
+$activeClients = @{}$clientTtlSec = 75
+$reportIntervalSec = 120$lastReportTime = [DateTime]::UtcNow
 
 try {
     while ($listener.IsListening) {
-        $context = $listener.GetContext()
-        $req = $context.Request
-        $res = $context.Response
+        # Periodically prune stale instances and report count every 2 minutes
+        $utcNow = [DateTime]::UtcNow$staleKeys = @()
+        foreach ($k in$activeClients.Keys) {
+            if (($utcNow - $activeClients[$k].LastSeen).TotalSeconds -gt $clientTtlSec) {
+                $staleKeys +=$k
+            }
+        }
+        foreach ($k in $staleKeys) {$activeClients.Remove($k)
+        }
+
+        if (($utcNow -$lastReportTime).TotalSeconds -ge $reportIntervalSec) {$lastReportTime = $utcNow$repStamp = (Get-Date).ToString("HH:mm:ss")
+            $modesSummary = @{}
+            foreach ($entry in $activeClients.Values) {$m = if ($entry.Mode) {$entry.Mode } else { "off" }
+                if (-not $modesSummary.ContainsKey($m)) { $modesSummary[$m] = 0 }
+                $modesSummary[$m]++
+            }
+            $breakdown = ($modesSummary.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ", "
+            if (-not $breakdown) {$breakdown = "none" }
+            Write-Host "[$repStamp] [Active Helpers] Total running:$($activeClients.Count) ($breakdown)"
+        }
+
+        $context =$listener.GetContext()
+        $req =$context.Request
+        $res =$context.Response
 
         $res.Headers.Add("Access-Control-Allow-Origin", "*")
         $res.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         $res.Headers.Add("Access-Control-Allow-Headers", "Content-Type")
 
         if ($req.HttpMethod -eq "OPTIONS") {
-            $res.StatusCode = 204
-            $res.Close()
+            $res.StatusCode = 204$res.Close()
             continue
         }
 
-        $path = $req.Url.AbsolutePath
+        $path =$req.Url.AbsolutePath
         $stamp = (Get-Date).ToString("HH:mm:ss")
 
+        if ($req.HttpMethod -eq "POST" -and $path -eq "/heartbeat") {
+            $reader = New-Object System.IO.StreamReader($req.InputStream, $req.ContentEncoding)$body = $reader.ReadToEnd()$reader.Close()
+
+            $clientId = $req.RemoteEndPoint.ToString()$modeVal = "off"
+            if ($body) {
+                try {
+                    $json =$body | ConvertFrom-Json
+                    if ($json.clientId) { $clientId = [string]$json.clientId }
+                    if ($json.mode) { $modeVal = [string]$json.mode }
+                } catch {}
+            }
+
+            $activeClients[$clientId] = @{
+                LastSeen = [DateTime]::UtcNow
+                Mode     = $modeVal
+            }
+
+            $payload = "{`"ok`":true,`"activeCount`":$($activeClients.Count)}"
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)$res.ContentType = "application/json"
+            $res.StatusCode = 200
+            $res.OutputStream.Write($bytes, 0, $bytes.Length)$res.Close()
+            continue
+        }
+
         if ($req.HttpMethod -eq "POST" -and $path -eq "/trigger") {
-            $reader = New-Object System.IO.StreamReader($req.InputStream, $req.ContentEncoding)
-            $body = $reader.ReadToEnd()
-            $reader.Close()
+            $reader = New-Object System.IO.StreamReader($req.InputStream, $req.ContentEncoding)$body = $reader.ReadToEnd()$reader.Close()
 
             $enemyCount = 1
             if ($body) {
                 try {
-                    $json = $body | ConvertFrom-Json
-                    if ($null -ne $json.enemyCount) { $enemyCount = [int]$json.enemyCount }
+                    $json =$body | ConvertFrom-Json
+                    if ($null -ne$json.enemyCount) { $enemyCount = [int]$json.enemyCount }
                 } catch {}
             }
 
-            $lastTriggerId++
-            $lastTs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-            $lastEnemyCount = $enemyCount
+            $lastTriggerId++$lastTs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+            $lastEnemyCount =$enemyCount
 
             $payload = "{`"ok`":true,`"id`":$lastTriggerId,`"ts`":$lastTs,`"enemyCount`":$lastEnemyCount}"
-            $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
-            $res.ContentType = "application/json"
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)$res.ContentType = "application/json"
             $res.StatusCode = 200
-            $res.OutputStream.Write($bytes, 0, $bytes.Length)
-            $res.Close()
+            $res.OutputStream.Write($bytes, 0, $bytes.Length)$res.Close()
             Write-Host "[$stamp] [POST /trigger] id=#$lastTriggerId enemyCount=$lastEnemyCount"
             continue
         }
 
         if ($req.HttpMethod -eq "POST" -and $path -eq "/reset") {
             $lastTriggerId = 0
-            $lastTs = 0
-            $lastEnemyCount = 0
+            $lastTs = 0$lastEnemyCount = 0
 
             $payload = "{`"ok`":true,`"id`":0,`"ts`":0,`"enemyCount`":0}"
-            $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
-            $res.ContentType = "application/json"
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)$res.ContentType = "application/json"
             $res.StatusCode = 200
-            $res.OutputStream.Write($bytes, 0, $bytes.Length)
-            $res.Close()
+            $res.OutputStream.Write($bytes, 0, $bytes.Length)$res.Close()
             Write-Host "[$stamp] [POST /reset] Reset id=#0 enemyCount=0"
             continue
         }
 
         if ($req.HttpMethod -eq "GET" -and ($path -eq "/poll" -or $path -eq "/status")) {
-            if ($LogPolls -and $path -eq "/poll") {
+            if ($LogPolls -and$path -eq "/poll") {
                 Write-Host "[$stamp] [GET /poll] id=#$lastTriggerId enemyCount=$lastEnemyCount"
             }
             $payload = "{`"ok`":true,`"id`":$lastTriggerId,`"ts`":$lastTs,`"enemyCount`":$lastEnemyCount}"
-            $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
-            $res.ContentType = "application/json"
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)$res.ContentType = "application/json"
             $res.StatusCode = 200
-            $res.OutputStream.Write($bytes, 0, $bytes.Length)
-            $res.Close()
+            $res.OutputStream.Write($bytes, 0, $bytes.Length)$res.Close()
             continue
         }
 
-        $res.StatusCode = 404
-        $res.Close()
+        $res.StatusCode = 404$res.Close()
     }
 } finally {
-    $listener.Stop()
-    $listener.Close()
+    $listener.Stop()$listener.Close()
 }
