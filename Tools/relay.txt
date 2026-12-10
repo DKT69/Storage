@@ -1,0 +1,72 @@
+$listener = New-Object System.Net.HttpListener
+$listener.Prefixes.Add("http://127.0.0.1:8765/")
+$listener.Start()
+
+Write-Host "[KuroMS Relay] Listening on http://127.0.0.1:8765 (Ctrl+C to stop)"
+
+$lastTriggerId = 0
+$lastTs = 0
+$lastEnemyCount = 0
+
+try {
+    while ($listener.IsListening) {
+        $context = $listener.GetContext()
+        $req = $context.Request
+        $res = $context.Response
+
+        $res.Headers.Add("Access-Control-Allow-Origin", "*")
+        $res.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        $res.Headers.Add("Access-Control-Allow-Headers", "Content-Type")
+
+        if ($req.HttpMethod -eq "OPTIONS") {
+            $res.StatusCode = 204
+            $res.Close()
+            continue
+        }
+
+        $path = $req.Url.AbsolutePath
+
+        if ($req.HttpMethod -eq "POST" -and $path -eq "/trigger") {
+            $reader = New-Object System.IO.StreamReader($req.InputStream, $req.ContentEncoding)
+            $body = $reader.ReadToEnd()
+            $reader.Close()
+
+            $enemyCount = 1
+            if ($body) {
+                try {
+                    $json = $body | ConvertFrom-Json
+                    if ($null -ne $json.enemyCount) { $enemyCount = [int]$json.enemyCount }
+                } catch {}
+            }
+
+            $lastTriggerId++
+            $lastTs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+            $lastEnemyCount = $enemyCount
+
+            $payload = "{`"ok`":true,`"id`":$lastTriggerId,`"ts`":$lastTs,`"enemyCount`":$lastEnemyCount}"
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
+            $res.ContentType = "application/json"
+            $res.StatusCode = 200
+            $res.OutputStream.Write($bytes, 0, $bytes.Length)
+            $res.Close()
+            Write-Host "[POST /trigger] id=#$lastTriggerId enemyCount=$lastEnemyCount"
+            continue
+        }
+
+        if ($req.HttpMethod -eq "GET" -and ($path -eq "/poll" -or $path -eq "/status")) {
+            $payload = "{`"ok`":true,`"id`":$lastTriggerId,`"ts`":$lastTs,`"enemyCount`":$lastEnemyCount}"
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
+            $res.ContentType = "application/json"
+            $res.StatusCode = 200
+            $res.OutputStream.Write($bytes, 0, $bytes.Length)
+            $res.Close()
+            continue
+        }
+
+        $res.StatusCode = 404
+        $res.Close()
+    }
+} finally {
+    $listener.Stop()
+    $listener.Close()
+}
