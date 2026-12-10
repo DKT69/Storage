@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroHelper Sync v1.2
+// @name         KuroHelper Sync v1.3
 // @namespace    https://play.playkuro.com/
-// @version      1.2
+// @version      1.3
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -134,7 +134,7 @@
     dot.style.cssText = 'width:6px;height:6px;border-radius:50%;background:#f43f5e;box-shadow:0 0 7px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroHelper Sync v1.2';
+    titleLabel.textContent = 'KuroHelper Sync v1.3';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -274,7 +274,6 @@
     ].join(';');
     bodyWrap.appendChild(tradeBtn);
 
-    // Auto Fishing Mode Row Below Trade Box
     const fishingRow = document.createElement('div');
     fishingRow.style.cssText = [
         'cursor:pointer',
@@ -312,7 +311,6 @@
 
     document.body.appendChild(hud);
 
-    // --- Draggable & Resizable Trade Box Overlay ---
     const tradeOverlay = document.createElement('div');
     tradeOverlay.style.cssText = [
         'position:fixed',
@@ -494,6 +492,18 @@
         fishingBadge.style.borderColor = 'rgba(52,211,153,0.36)';
     }
 
+    function focusGameSurface() {
+        const canvas = document.querySelector('canvas');
+        if (canvas && typeof canvas.focus === 'function') {
+            try {
+                if (!canvas.hasAttribute('tabindex')) canvas.setAttribute('tabindex', '-1');
+                canvas.focus({ preventScroll: true });
+            } catch {
+                // ignore
+            }
+        }
+    }
+
     function getKeyTargets() {
         const targets = [window, document, document.body];
         if (document.activeElement && !targets.includes(document.activeElement)) {
@@ -514,6 +524,7 @@
     }
 
     function dispatchSingleKey(key, code, keyCode, charCode = 0) {
+        focusGameSurface();
         const base = {
             key,
             code,
@@ -582,7 +593,6 @@
         }
     }
 
-    // --- Auto Fishing Mode (wait 5s -> '.' -> wait 2s -> 'y' -> repeat with 5:00 cooldown) ---
     function clearFishingTimers() {
         if (fishingCycleTimer) {
             clearInterval(fishingCycleTimer);
@@ -610,16 +620,19 @@
             fishingYStepTimer = null;
         }
 
-        // Wait 5s -> press '.' -> wait 2s -> press 'y'
+        if (!sequenceBusy) setDebugText('fish wait 5s...');
+
         fishingDotStepTimer = setTimeout(() => {
             fishingDotStepTimer = null;
             if (!autoFishingEnabled) return;
             pressDotOnce();
+            if (!sequenceBusy) setDebugText('fish pressed .');
 
             fishingYStepTimer = setTimeout(() => {
                 fishingYStepTimer = null;
                 if (!autoFishingEnabled) return;
                 pressYOnce();
+                if (!sequenceBusy) setDebugText('fish pressed y');
             }, WAIT_BEFORE_Y_MS);
         }, WAIT_BEFORE_DOT_MS);
     }
@@ -674,7 +687,6 @@
             dotCountdownTimer = null;
         }
 
-        // Trigger Auto Fishing Mode automatically when enemy count > 0 (1, 2, 3, 4+)
         if (enemyCountVal > 0 && !autoFishingEnabled) {
             startAutoFishingMode();
         }
