@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v2.5
+// @name         KuroMS Helper v2.6
 // @namespace    https://play.playkuro.com/
-// @version      2.5
+// @version      2.6
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -13,9 +13,10 @@
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
-    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_sender_mode_v1';
+    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v26';
 
     const RELAY_BASE_URL = 'http://127.0.0.1:8765';
+    const POLL_INTERVAL_MS = 250;
 
     const DEFAULT_MINIMAP_BOX = { x: 24, y: 155, w: 195, h: 52 };
     const DEFAULT_CLICK_BOX = { x: 300, y: 300, w: 70, h: 32 };
@@ -30,7 +31,12 @@
     const BUFF_STEP_DELAY_MS = 3500;
     const MA_POT_INTERVAL_SEC = 5 * 60; // 5:00
     const FISHING_DOUBLE_PRESS_DELAY_MS = 5000; // 5s between first Y and second Y
-    const FISHING_CYCLE_INTERVAL_SEC = 2 * 60; // 2:00 repeat cycle
+    const FISHING_CYCLE_INTERVAL_SEC = 2 * 60; // 2:00 repeat cycle ((F5) Auto Fishing)
+
+    // Auto Fishing Mode (below Click Box: wait 5s -> '.' -> wait 2s -> 'y' -> repeat every 5:00)
+    const FISHING_MODE_WAIT_DOT_MS = 5000;
+    const FISHING_MODE_WAIT_Y_MS = 2000;
+    const FISHING_MODE_COOLDOWN_SEC = 5 * 60; // 5:00
 
     // Auto Buff Echo timings
     const ECHO_INITIAL_WAIT_SEC = 5;
@@ -63,17 +69,19 @@
         }
     }
 
-    function loadSenderEnabled() {
+    function loadRelayMode() {
         try {
-            return localStorage.getItem(RELAY_MODE_STORAGE_KEY) === 'sender';
+            const val = localStorage.getItem(RELAY_MODE_STORAGE_KEY);
+            if (val === 'sender' || val === 'receiver' || val === 'off') return val;
+            return 'off';
         } catch {
-            return false;
+            return 'off';
         }
     }
 
-    function saveSenderEnabled(enabled) {
+    function saveRelayMode(mode) {
         try {
-            localStorage.setItem(RELAY_MODE_STORAGE_KEY, enabled ? 'sender' : 'off');
+            localStorage.setItem(RELAY_MODE_STORAGE_KEY, mode);
         } catch {
             // ignore
         }
@@ -89,9 +97,25 @@
     let minimapBox = loadBox(MINIMAP_STORAGE_KEY, DEFAULT_MINIMAP_BOX);
     let clickBox = loadBox(CLICK_STORAGE_KEY, DEFAULT_CLICK_BOX);
 
-    let relaySenderEnabled = loadSenderEnabled();
+    // Relay state ('off' | 'sender' | 'receiver')
+    let relayMode = loadRelayMode();
     let relayBadgeOverride = null;
     let relayBadgeResetTimer = null;
+
+    let relayConnected = false;
+    let consecutivePollErrors = 0;
+    let pollInitialized = false;
+    let lastTriggerId = 0;
+    let pollTimer = null;
+    let receiverSequenceBusy = false;
+    let receiverDotTimer = null;
+
+    // Auto Fishing Mode state (below Click Box)
+    let fishingModeEnabled = false;
+    let fishingModeRemainingSec = FISHING_MODE_COOLDOWN_SEC;
+    let fishingModeCycleTimer = null;
+    let fishingModeDotTimer = null;
+    let fishingModeYTimer = null;
 
     let autoMtRunning = false;
     let xHoldTimer = null;
@@ -178,7 +202,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v2.5';
+    titleLabel.textContent = 'KuroMS Helper v2.6';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -324,10 +348,26 @@
     advBody.appendChild(soloUi.row);
 
     const relayUi = makeToggleRow('Relay Sync', 'Off');
-    relayUi.row.title = 'Click to toggle Relay Sender (Off / Sender)';
+    relayUi.row.title = 'Click to cycle Relay Sync (Off / Sender / Receiver)';
     relayUi.row.style.padding = '3.5px 6px';
     relayUi.row.style.borderRadius = '6px';
     advBody.appendChild(relayUi.row);
+
+    const relayDebugLine = document.createElement('div');
+    relayDebugLine.textContent = 'relay: off';
+    relayDebugLine.style.cssText = [
+        'font-family:monospace',
+        'font-size:8.8px',
+        'color:#94a3b8',
+        'background:rgba(15,23,42,0.7)',
+        'border:1px solid rgba(148,163,184,0.12)',
+        'border-radius:5px',
+        'padding:2.5px 5px',
+        'white-space:nowrap',
+        'overflow:hidden',
+        'text-overflow:ellipsis'
+    ].join(';');
+    advBody.appendChild(relayDebugLine);
 
     const echoRow = document.createElement('div');
     echoRow.style.cssText = [
@@ -466,6 +506,13 @@
     actionRow.appendChild(selectClickBtn);
     advBody.appendChild(actionRow);
 
+    // Auto Fishing Mode row directly below Click Box / action buttons
+    const fishingModeUi = makeToggleRow('Auto Fishing Mode', 'Disabled');
+    fishingModeUi.row.title = 'Wait 5s -> press . -> wait 2s -> press y (5:00 cooldown)';
+    fishingModeUi.row.style.padding = '3.5px 6px';
+    fishingModeUi.row.style.borderRadius = '6px';
+    advBody.appendChild(fishingModeUi.row);
+
     bodyWrap.appendChild(advSection);
 
     const ipRow = document.createElement('div');
@@ -548,8 +595,9 @@
             autoBuffRunning ||
             autoMaPotRunning ||
             autoFishingRunning ||
+            fishingModeEnabled ||
             buffEchoEnabled ||
-            relaySenderEnabled;
+            relayMode !== 'off';
         dot.style.background = anyActive ? '#34d399' : '#f43f5e';
         dot.style.boxShadow = anyActive
             ? '0 0 8px rgba(52,211,153,0.7)'
@@ -596,31 +644,101 @@
         }
     }
 
-    function setRelaySenderOverride(label, isError = false) {
+    function setRelayDebugText(msg) {
+        relayDebugLine.textContent = `id:#${lastTriggerId} | ${msg}`;
+    }
+
+    function setRelayBadgeOverride(label, isError = false) {
         relayBadgeOverride = { label, isError };
-        updateRelaySenderBadge();
+        updateRelayBadge();
         if (relayBadgeResetTimer) clearTimeout(relayBadgeResetTimer);
         relayBadgeResetTimer = setTimeout(() => {
             relayBadgeOverride = null;
-            updateRelaySenderBadge();
+            updateRelayBadge();
         }, 2500);
     }
 
+    function updateRelayBadge() {
+        if (relayBadgeOverride) {
+            setBadgeState(relayUi.badge, !relayBadgeOverride.isError, relayBadgeOverride.label);
+            if (relayBadgeOverride.isError) {
+                relayUi.badge.style.color = '#fb7185';
+                relayUi.badge.style.background = 'rgba(244,63,94,0.18)';
+                relayUi.badge.style.borderColor = 'rgba(251,113,133,0.4)';
+            }
+            syncHeaderDot();
+            return;
+        }
+
+        if (relayMode === 'off') {
+            setBadgeState(relayUi.badge, false, 'Off');
+        } else if (relayMode === 'sender') {
+            setBadgeState(relayUi.badge, true, 'Sender');
+            relayUi.badge.style.color = '#38bdf8';
+            relayUi.badge.style.background = 'rgba(56,189,248,0.16)';
+            relayUi.badge.style.borderColor = 'rgba(56,189,248,0.38)';
+        } else {
+            // receiver
+            if (receiverSequenceBusy) {
+                setBadgeState(relayUi.badge, true, 'Recv Run');
+                relayUi.badge.style.color = '#a78bfa';
+                relayUi.badge.style.background = 'rgba(167,139,250,0.18)';
+                relayUi.badge.style.borderColor = 'rgba(167,139,250,0.4)';
+            } else if (relayConnected) {
+                setBadgeState(relayUi.badge, true, 'Receiver');
+                relayUi.badge.style.color = '#34d399';
+                relayUi.badge.style.background = 'rgba(16,185,129,0.16)';
+                relayUi.badge.style.borderColor = 'rgba(52,211,153,0.36)';
+            } else if (consecutivePollErrors >= 2) {
+                setBadgeState(relayUi.badge, false, 'Offline');
+                relayUi.badge.style.color = '#fbbf24';
+                relayUi.badge.style.background = 'rgba(251,191,36,0.16)';
+                relayUi.badge.style.borderColor = 'rgba(251,191,36,0.38)';
+            } else {
+                setBadgeState(relayUi.badge, true, 'Reconnecting');
+                relayUi.badge.style.color = '#38bdf8';
+                relayUi.badge.style.background = 'rgba(56,189,248,0.16)';
+                relayUi.badge.style.borderColor = 'rgba(56,189,248,0.38)';
+            }
+        }
+        syncHeaderDot();
+    }
+
+    function stopReceiverPolling() {
+        if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+        }
+        if (receiverDotTimer) {
+            clearTimeout(receiverDotTimer);
+            receiverDotTimer = null;
+        }
+        receiverSequenceBusy = false;
+        pollInitialized = false;
+        relayConnected = false;
+        consecutivePollErrors = 0;
+    }
+
     function sendRelayTrigger(enemyCount) {
-        if (!relaySenderEnabled) return;
+        if (relayMode !== 'sender') return;
         const payload = JSON.stringify({ enemyCount, ts: Date.now() });
 
         const onOk = (resText) => {
             let trigId = '?';
             try {
                 const j = JSON.parse(resText || '{}');
-                if (j && j.id) trigId = `#${j.id}`;
+                if (j && j.id) {
+                    lastTriggerId = Number(j.id) || lastTriggerId;
+                    trigId = `#${j.id}`;
+                }
             } catch {}
-            setRelaySenderOverride(`Sent ${trigId} E:${enemyCount}`, false);
+            setRelayDebugText(`sent ${trigId} E:${enemyCount}`);
+            setRelayBadgeOverride(`Sent ${trigId} E:${enemyCount}`, false);
         };
 
         const onFail = () => {
-            setRelaySenderOverride('Send Err', true);
+            setRelayDebugText(`send err E:${enemyCount}`);
+            setRelayBadgeOverride('Send Err', true);
         };
 
         if (typeof GM_xmlhttpRequest === 'function') {
@@ -648,37 +766,29 @@
             .catch(onFail);
     }
 
-    function updateRelaySenderBadge() {
-        if (relayBadgeOverride) {
-            setBadgeState(relayUi.badge, !relayBadgeOverride.isError, relayBadgeOverride.label);
-            if (relayBadgeOverride.isError) {
-                relayUi.badge.style.color = '#fb7185';
-                relayUi.badge.style.background = 'rgba(244,63,94,0.18)';
-                relayUi.badge.style.borderColor = 'rgba(251,113,133,0.4)';
-            }
-            return;
-        }
+    function applyRelayMode(nextMode) {
+        relayMode = nextMode;
+        relayBadgeOverride = null;
+        saveRelayMode(relayMode);
+        stopReceiverPolling();
 
-        if (relaySenderEnabled) {
-            setBadgeState(relayUi.badge, true, 'Sender');
-            relayUi.badge.style.color = '#38bdf8';
-            relayUi.badge.style.background = 'rgba(56,189,248,0.16)';
-            relayUi.badge.style.borderColor = 'rgba(56,189,248,0.38)';
-        } else {
-            setBadgeState(relayUi.badge, false, 'Off');
+        if (relayMode === 'off') {
+            setRelayDebugText('mode: off');
+        } else if (relayMode === 'sender') {
+            setRelayDebugText('mode: sender');
+        } else if (relayMode === 'receiver') {
+            setRelayDebugText('connecting...');
+            pollReceiverOnce();
+            pollTimer = setInterval(pollReceiverOnce, POLL_INTERVAL_MS);
         }
-        syncHeaderDot();
+        updateRelayBadge();
     }
 
     relayUi.row.addEventListener('click', (e) => {
         e.stopPropagation();
-        relaySenderEnabled = !relaySenderEnabled;
-        relayBadgeOverride = null;
-        saveSenderEnabled(relaySenderEnabled);
-        updateRelaySenderBadge();
+        const next = relayMode === 'off' ? 'sender' : (relayMode === 'sender' ? 'receiver' : 'off');
+        applyRelayMode(next);
     });
-
-    updateRelaySenderBadge();
 
     collapseBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -701,6 +811,7 @@
         autoFishingUi.row,
         soloUi.row,
         relayUi.row,
+        fishingModeUi.row,
         echoRow,
         ipRow
     ];
@@ -718,6 +829,18 @@
         };
         e.preventDefault();
     });
+
+    function focusGameSurface() {
+        const gameCanvas = document.querySelector('canvas');
+        if (gameCanvas && typeof gameCanvas.focus === 'function') {
+            try {
+                if (!gameCanvas.hasAttribute('tabindex')) gameCanvas.setAttribute('tabindex', '-1');
+                gameCanvas.focus({ preventScroll: true });
+            } catch {
+                // ignore
+            }
+        }
+    }
 
     function getKeyTargets() {
         const targets = [window, document, document.body];
@@ -739,6 +862,7 @@
     }
 
     function dispatchSingleKey(key, code, keyCode, charCode = 0) {
+        focusGameSurface();
         const base = {
             key,
             code,
@@ -1059,6 +1183,98 @@
     autoFishingUi.row.addEventListener('click', (e) => {
         e.stopPropagation();
         toggleAutoFishingF5();
+    });
+
+    // --- Auto Fishing Mode (below Click Box: wait 5s -> '.' -> wait 2s -> 'y' -> repeat every 5:00) ---
+    function clearFishingModeTimers() {
+        if (fishingModeCycleTimer) {
+            clearInterval(fishingModeCycleTimer);
+            fishingModeCycleTimer = null;
+        }
+        if (fishingModeDotTimer) {
+            clearTimeout(fishingModeDotTimer);
+            fishingModeDotTimer = null;
+        }
+        if (fishingModeYTimer) {
+            clearTimeout(fishingModeYTimer);
+            fishingModeYTimer = null;
+        }
+    }
+
+    function runFishingModeSteps() {
+        if (!fishingModeEnabled) return;
+
+        if (fishingModeDotTimer) {
+            clearTimeout(fishingModeDotTimer);
+            fishingModeDotTimer = null;
+        }
+        if (fishingModeYTimer) {
+            clearTimeout(fishingModeYTimer);
+            fishingModeYTimer = null;
+        }
+
+        if (relayMode === 'receiver' && !receiverSequenceBusy) {
+            setRelayDebugText('fish wait 5s...');
+        }
+
+        fishingModeDotTimer = setTimeout(() => {
+            fishingModeDotTimer = null;
+            if (!fishingModeEnabled) return;
+            dispatchSingleKey('.', 'Period', 190, 46);
+            if (relayMode === 'receiver' && !receiverSequenceBusy) {
+                setRelayDebugText('fish pressed .');
+            }
+
+            fishingModeYTimer = setTimeout(() => {
+                fishingModeYTimer = null;
+                if (!fishingModeEnabled) return;
+                dispatchSingleKey('y', 'KeyY', 89, 121);
+                if (relayMode === 'receiver' && !receiverSequenceBusy) {
+                    setRelayDebugText('fish pressed y');
+                }
+            }, FISHING_MODE_WAIT_Y_MS);
+        }, FISHING_MODE_WAIT_DOT_MS);
+    }
+
+    function startFishingMode() {
+        clearFishingModeTimers();
+        fishingModeEnabled = true;
+        fishingModeRemainingSec = FISHING_MODE_COOLDOWN_SEC;
+        setBadgeState(fishingModeUi.badge, true, formatMMSS(fishingModeRemainingSec));
+        syncHeaderDot();
+
+        runFishingModeSteps();
+
+        fishingModeCycleTimer = setInterval(() => {
+            if (!fishingModeEnabled) return;
+            fishingModeRemainingSec--;
+            if (fishingModeRemainingSec <= 0) {
+                fishingModeRemainingSec = FISHING_MODE_COOLDOWN_SEC;
+                runFishingModeSteps();
+            }
+            setBadgeState(fishingModeUi.badge, true, formatMMSS(fishingModeRemainingSec));
+        }, 1000);
+    }
+
+    function stopFishingMode() {
+        fishingModeEnabled = false;
+        clearFishingModeTimers();
+        fishingModeRemainingSec = FISHING_MODE_COOLDOWN_SEC;
+        setBadgeState(fishingModeUi.badge, false, 'Disabled');
+        syncHeaderDot();
+    }
+
+    function toggleFishingMode() {
+        if (fishingModeEnabled) {
+            stopFishingMode();
+        } else {
+            startFishingMode();
+        }
+    }
+
+    fishingModeUi.row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleFishingMode();
     });
 
     const PAGE_UP_KEY = { key: 'PageUp', code: 'PageUp', keyCode: 33 };
@@ -1395,6 +1611,110 @@
         dispatchSingleKey('.', 'Period', 190, 46);
     }
 
+    function runReceiverTriggerSequence(enemyCountVal) {
+        if (receiverSequenceBusy) return;
+        receiverSequenceBusy = true;
+
+        if (receiverDotTimer) {
+            clearTimeout(receiverDotTimer);
+            receiverDotTimer = null;
+        }
+
+        // Auto-enable Auto Fishing Mode when enemy count > 0 (1, 2, 3, 4+)
+        if (enemyCountVal > 0 && !fishingModeEnabled) {
+            startFishingMode();
+        }
+
+        clickCenterOfBoxOnce(clickBox);
+        setRelayDebugText(`clicked E:${enemyCountVal}`);
+        updateRelayBadge();
+
+        receiverDotTimer = setTimeout(() => {
+            receiverDotTimer = null;
+            pressDotOnce();
+            receiverSequenceBusy = false;
+            setRelayDebugText(`dot sent E:${enemyCountVal}`);
+            updateRelayBadge();
+        }, WAIT_BEFORE_KEY_MS);
+    }
+
+    function pollReceiverOnce() {
+        if (relayMode !== 'receiver') return;
+
+        const handlePayload = (text) => {
+            const reconnectedAfterDrop = consecutivePollErrors > 0;
+            consecutivePollErrors = 0;
+            relayConnected = true;
+
+            let data = {};
+            try {
+                data = text ? JSON.parse(text) : {};
+            } catch {
+                data = {};
+            }
+
+            const id = Number(data && data.id) || 0;
+            const eCount = Number(data && data.enemyCount) || 0;
+            updateEnemyUI(eCount);
+
+            if (!pollInitialized) {
+                pollInitialized = true;
+                lastTriggerId = id;
+                if (id > 0 && eCount > 0) {
+                    runReceiverTriggerSequence(eCount);
+                } else if (!receiverSequenceBusy && !fishingModeEnabled) {
+                    setRelayDebugText(`poll ok E:${eCount}`);
+                }
+                updateRelayBadge();
+                return;
+            }
+
+            if (reconnectedAfterDrop && !receiverSequenceBusy) {
+                setRelayDebugText(`reconnected E:${eCount}`);
+                updateRelayBadge();
+            }
+
+            if (id > lastTriggerId) {
+                lastTriggerId = id;
+                runReceiverTriggerSequence(eCount);
+            } else if (!receiverSequenceBusy && !reconnectedAfterDrop && !fishingModeEnabled) {
+                setRelayDebugText(`poll ok E:${eCount}`);
+            }
+        };
+
+        const handleFail = (errDetail) => {
+            consecutivePollErrors++;
+            relayConnected = false;
+            updateRelayBadge();
+            if (!receiverSequenceBusy) {
+                setRelayDebugText(consecutivePollErrors >= 2 ? (errDetail || 'offline, retrying') : 'reconnecting...');
+            }
+        };
+
+        if (typeof GM_xmlhttpRequest === 'function') {
+            GM_xmlhttpRequest({
+                method: 'GET',
+                url: `${RELAY_BASE_URL}/poll`,
+                timeout: 1200,
+                onload: (res) => {
+                    if (res.status >= 200 && res.status < 300) {
+                        handlePayload(res.responseText);
+                    } else {
+                        handleFail(`http ${res.status}`);
+                    }
+                },
+                onerror: () => handleFail('retrying'),
+                ontimeout: () => handleFail('retrying')
+            });
+            return;
+        }
+
+        fetch(`${RELAY_BASE_URL}/poll`, { cache: 'no-store' })
+            .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`http ${r.status}`))))
+            .then(handlePayload)
+            .catch((e) => handleFail(e && e.message ? e.message : 'retrying'));
+    }
+
     function isYellow(r, g, b) {
         return r >= 195 && g >= 170 && b <= 115;
     }
@@ -1661,4 +1981,6 @@
             toggleSoloBotF6();
         }
     }, true);
+
+    applyRelayMode(relayMode);
 })();
