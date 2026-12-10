@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v2.5
+// @name         KuroMS Helper v2.4
 // @namespace    https://play.playkuro.com/
-// @version      2.5
+// @version      2.4
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -13,9 +13,10 @@
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
-    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_sender_mode_v1';
+    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v1';
 
     const RELAY_BASE_URL = 'http://127.0.0.1:8765';
+    const RELAY_POLL_INTERVAL_MS = 250;
 
     const DEFAULT_MINIMAP_BOX = { x: 24, y: 155, w: 195, h: 52 };
     const DEFAULT_CLICK_BOX = { x: 300, y: 300, w: 70, h: 32 };
@@ -63,17 +64,21 @@
         }
     }
 
-    function loadSenderEnabled() {
+    function loadRelayMode() {
         try {
-            return localStorage.getItem(RELAY_MODE_STORAGE_KEY) === 'sender';
+            const saved = localStorage.getItem(RELAY_MODE_STORAGE_KEY);
+            if (saved === 'sender' || saved === 'receiver' || saved === 'off') {
+                return saved;
+            }
         } catch {
-            return false;
+            // ignore
         }
+        return 'off';
     }
 
-    function saveSenderEnabled(enabled) {
+    function saveRelayMode(mode) {
         try {
-            localStorage.setItem(RELAY_MODE_STORAGE_KEY, enabled ? 'sender' : 'off');
+            localStorage.setItem(RELAY_MODE_STORAGE_KEY, mode);
         } catch {
             // ignore
         }
@@ -89,7 +94,11 @@
     let minimapBox = loadBox(MINIMAP_STORAGE_KEY, DEFAULT_MINIMAP_BOX);
     let clickBox = loadBox(CLICK_STORAGE_KEY, DEFAULT_CLICK_BOX);
 
-    let relaySenderEnabled = loadSenderEnabled();
+    let relayMode = loadRelayMode(); // 'off' | 'sender' | 'receiver'
+    let relayPollTimer = null;
+    let relayInitialized = false;
+    let lastSeenTriggerId = 0;
+    let relayConnected = false;
 
     let autoMtRunning = false;
     let xHoldTimer = null;
@@ -158,6 +167,7 @@
         'user-select:none'
     ].join(';');
 
+    // Full-Width Aurora Top Header Row
     const headerRow = document.createElement('div');
     headerRow.style.cssText = [
         'width:100%',
@@ -177,7 +187,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v2.5';
+    titleLabel.textContent = 'KuroMS Helper v2.4';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -206,6 +216,7 @@
     headerRow.appendChild(collapseBtn);
     hud.appendChild(headerRow);
 
+    // Main Body Container (Hidden on Start)
     const bodyWrap = document.createElement('div');
     bodyWrap.style.cssText = 'display:none;flex-direction:column;gap:4px;padding:6px;box-sizing:border-box;';
     hud.appendChild(bodyWrap);
@@ -252,6 +263,7 @@
         return { row, badge };
     }
 
+    // Main Panel Rows: F1, F2, F3, F4, F5
     const autoMtUi = makeToggleRow('(F1) Auto MT', 'Disabled');
     const autoStUi = makeToggleRow('(F2) Auto ST', 'Disabled');
     const autoBuffUi = makeToggleRow('(F3) Auto Buff', 'Ready');
@@ -264,6 +276,7 @@
     bodyWrap.appendChild(autoMaPotUi.row);
     bodyWrap.appendChild(autoFishingUi.row);
 
+    // Collapsible "Advanced" Category (Starts Collapsed on Load)
     const advSection = document.createElement('div');
     advSection.style.cssText = [
         'display:flex',
@@ -317,18 +330,20 @@
     advBody.style.cssText = 'display:none;flex-direction:column;gap:4px;';
     advSection.appendChild(advBody);
 
+    // (F6) Solo Bot Row inside Advanced
     const soloUi = makeToggleRow('(F6) Solo Bot', 'Disabled');
     soloUi.row.style.padding = '3.5px 6px';
     soloUi.row.style.borderRadius = '6px';
     advBody.appendChild(soloUi.row);
 
-    // Relay Sync Sender Row (Off <-> Sender)
+    // Relay Sync Mode Row inside Advanced (Off -> Sender [Chrome] -> Receiver [Edge])
     const relayUi = makeToggleRow('Relay Sync', 'Off');
-    relayUi.row.title = 'Click to toggle Relay Sender (Off / Sender)';
+    relayUi.row.title = 'Click to switch: Off -> Sender (Chrome) -> Receiver (Edge)';
     relayUi.row.style.padding = '3.5px 6px';
     relayUi.row.style.borderRadius = '6px';
     advBody.appendChild(relayUi.row);
 
+    // Auto Buff Echo Tick Box Row inside Advanced (below Relay Sync, no hotkey)
     const echoRow = document.createElement('div');
     echoRow.style.cssText = [
         'cursor:pointer',
@@ -392,6 +407,7 @@
     echoRow.appendChild(echoBadge);
     advBody.appendChild(echoRow);
 
+    // Compact Capture Preview Box inside Advanced
     const previewCanvas = document.createElement('canvas');
     previewCanvas.width = 185;
     previewCanvas.height = 56;
@@ -408,6 +424,7 @@
     const previewCtx = previewCanvas.getContext('2d');
     advBody.appendChild(previewCanvas);
 
+    // Enemy Count Row inside Advanced
     const enemyRow = document.createElement('div');
     enemyRow.style.cssText = [
         'display:flex',
@@ -440,6 +457,7 @@
     enemyRow.appendChild(enemyValue);
     advBody.appendChild(enemyRow);
 
+    // Map Box + Click Box inside Advanced
     const actionRow = document.createElement('div');
     actionRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:5px;';
 
@@ -468,6 +486,7 @@
 
     bodyWrap.appendChild(advSection);
 
+    // --- Public IP Row Below Advanced ---
     const ipRow = document.createElement('div');
     ipRow.title = 'Click to refresh Public IP';
     ipRow.style.cssText = [
@@ -549,7 +568,7 @@
             autoMaPotRunning ||
             autoFishingRunning ||
             buffEchoEnabled ||
-            relaySenderEnabled;
+            relayMode !== 'off';
         dot.style.background = anyActive ? '#34d399' : '#f43f5e';
         dot.style.boxShadow = anyActive
             ? '0 0 8px rgba(52,211,153,0.7)'
@@ -596,47 +615,162 @@
         }
     }
 
-    function sendRelayTrigger(enemyCount) {
-        if (!relaySenderEnabled) return;
-        const payload = JSON.stringify({ enemyCount, ts: Date.now() });
+    // --- Local Relay Bridge (GM_xmlhttpRequest -> http://127.0.0.1:8765) ---
+    function relayRequest(method, path, bodyObj, onSuccess, onError) {
         if (typeof GM_xmlhttpRequest === 'function') {
             GM_xmlhttpRequest({
-                method: 'POST',
-                url: `${RELAY_BASE_URL}/trigger`,
-                headers: { 'Content-Type': 'application/json' },
-                data: payload,
-                timeout: 1500
+                method,
+                url: `${RELAY_BASE_URL}${path}`,
+                headers: bodyObj ? { 'Content-Type': 'application/json' } : {},
+                data: bodyObj ? JSON.stringify(bodyObj) : undefined,
+                timeout: 1500,
+                onload: (res) => {
+                    if (res.status >= 200 && res.status < 300) {
+                        let parsed = null;
+                        try {
+                            parsed = res.responseText ? JSON.parse(res.responseText) : {};
+                        } catch {
+                            parsed = {};
+                        }
+                        if (typeof onSuccess === 'function') onSuccess(parsed);
+                    } else if (typeof onError === 'function') {
+                        onError(new Error(`HTTP ${res.status}`));
+                    }
+                },
+                onerror: (err) => {
+                    if (typeof onError === 'function') onError(err);
+                },
+                ontimeout: () => {
+                    if (typeof onError === 'function') onError(new Error('Timeout'));
+                }
             });
             return;
         }
-        fetch(`${RELAY_BASE_URL}/trigger`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: payload,
+
+        // Fallback if GM_xmlhttpRequest is unavailable
+        fetch(`${RELAY_BASE_URL}${path}`, {
+            method,
+            headers: bodyObj ? { 'Content-Type': 'application/json' } : {},
+            body: bodyObj ? JSON.stringify(bodyObj) : undefined,
             cache: 'no-store'
-        }).catch(() => {});
+        })
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+            .then((data) => {
+                if (typeof onSuccess === 'function') onSuccess(data);
+            })
+            .catch((err) => {
+                if (typeof onError === 'function') onError(err);
+            });
     }
 
-    function updateRelaySenderBadge() {
-        if (relaySenderEnabled) {
+    function sendRelayTrigger(enemyCount) {
+        if (relayMode !== 'sender') return;
+        relayRequest(
+            'POST',
+            '/trigger',
+            { enemyCount, ts: Date.now() },
+            () => {
+                relayConnected = true;
+                updateRelayBadgeUI();
+            },
+            () => {
+                relayConnected = false;
+                updateRelayBadgeUI();
+            }
+        );
+    }
+
+    function stopRelayPolling() {
+        if (relayPollTimer) {
+            clearInterval(relayPollTimer);
+            relayPollTimer = null;
+        }
+        relayInitialized = false;
+        relayConnected = false;
+    }
+
+    function pollRelayOnce() {
+        if (relayMode !== 'receiver') return;
+        relayRequest(
+            'GET',
+            '/poll',
+            null,
+            (data) => {
+                const wasConnected = relayConnected;
+                relayConnected = true;
+                const incomingId = Number(data && data.id) || 0;
+
+                if (!relayInitialized) {
+                    relayInitialized = true;
+                    lastSeenTriggerId = incomingId;
+                    updateRelayBadgeUI();
+                    return;
+                }
+
+                if (!wasConnected) {
+                    updateRelayBadgeUI();
+                }
+
+                if (incomingId > lastSeenTriggerId) {
+                    lastSeenTriggerId = incomingId;
+                    clickCenterOfBoxOnce(clickBox);
+                }
+            },
+            () => {
+                if (relayConnected || !relayInitialized) {
+                    relayConnected = false;
+                    updateRelayBadgeUI();
+                }
+            }
+        );
+    }
+
+    function startRelayPolling() {
+        stopRelayPolling();
+        pollRelayOnce();
+        relayPollTimer = setInterval(pollRelayOnce, RELAY_POLL_INTERVAL_MS);
+    }
+
+    function updateRelayBadgeUI() {
+        if (relayMode === 'off') {
+            setBadgeState(relayUi.badge, false, 'Off');
+        } else if (relayMode === 'sender') {
             setBadgeState(relayUi.badge, true, 'Sender');
             relayUi.badge.style.color = '#38bdf8';
             relayUi.badge.style.background = 'rgba(56,189,248,0.16)';
             relayUi.badge.style.borderColor = 'rgba(56,189,248,0.38)';
-        } else {
-            setBadgeState(relayUi.badge, false, 'Off');
+        } else if (relayMode === 'receiver') {
+            if (relayConnected) {
+                setBadgeState(relayUi.badge, true, 'Receiver');
+            } else {
+                setBadgeState(relayUi.badge, true, 'Wait Relay');
+                relayUi.badge.style.color = '#fbbf24';
+                relayUi.badge.style.background = 'rgba(251,191,36,0.16)';
+                relayUi.badge.style.borderColor = 'rgba(251,191,36,0.38)';
+            }
         }
         syncHeaderDot();
     }
 
+    function setRelayMode(mode) {
+        relayMode = mode === 'sender' || mode === 'receiver' ? mode : 'off';
+        saveRelayMode(relayMode);
+        if (relayMode === 'receiver') {
+            startRelayPolling();
+        } else {
+            stopRelayPolling();
+        }
+        updateRelayBadgeUI();
+    }
+
     relayUi.row.addEventListener('click', (e) => {
         e.stopPropagation();
-        relaySenderEnabled = !relaySenderEnabled;
-        saveSenderEnabled(relaySenderEnabled);
-        updateRelaySenderBadge();
+        const nextMode = relayMode === 'off' ? 'sender' : (relayMode === 'sender' ? 'receiver' : 'off');
+        setRelayMode(nextMode);
     });
 
-    updateRelaySenderBadge();
+    // Initialize saved relay mode on load
+    setRelayMode(relayMode);
 
     collapseBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -650,6 +784,7 @@
         advToggleBtn.textContent = advancedCollapsed ? '+' : '−';
     });
 
+    // Draggable HUD
     let hudDrag = null;
     const interactiveRows = [
         autoMtUi.row,
@@ -677,6 +812,7 @@
         e.preventDefault();
     });
 
+    // --- Broadcast Key Helper ---
     function getKeyTargets() {
         const targets = [window, document, document.body];
         if (document.activeElement && !targets.includes(document.activeElement)) {
@@ -768,6 +904,7 @@
         });
     }
 
+    // --- (F1) Auto MT (Hold X) ---
     function startHoldingX() {
         if (xHoldTimer) {
             clearInterval(xHoldTimer);
@@ -817,6 +954,7 @@
         toggleAutoMtF1();
     });
 
+    // --- (F2) Auto ST (Hold C) ---
     function startHoldingC() {
         if (cHoldTimer) {
             clearInterval(cHoldTimer);
@@ -866,6 +1004,7 @@
         toggleAutoStF2();
     });
 
+    // --- (F3) Auto Buff (Press A -> wait 3.5s -> Press S -> wait 3.5s -> Ready) ---
     function clearBuffTimers() {
         if (buffStepTimerA) {
             clearTimeout(buffStepTimerA);
@@ -909,6 +1048,7 @@
         triggerAutoBuffF3();
     });
 
+    // --- (F4) Auto MA Pot (Press PageDown + 5:00 countdown repeat) ---
     function stopAutoMaPot() {
         autoMaPotRunning = false;
         if (maPotTicker) {
@@ -952,6 +1092,7 @@
         toggleAutoMaPotF4();
     });
 
+    // --- (F5) Auto Fishing (Press Y -> wait 5s -> Press Y -> 2:00 repeat cycle) ---
     function clearFishingTimers() {
         if (fishingSecondPressTimer) {
             clearTimeout(fishingSecondPressTimer);
@@ -1019,6 +1160,7 @@
         toggleAutoFishingF5();
     });
 
+    // --- Auto Buff Echo (Tick box, no hotkey: live 5s wait -> hold PageUp 5s -> live 2s wait -> hold Insert 5s -> live 25:00 cooldown) ---
     const PAGE_UP_KEY = { key: 'PageUp', code: 'PageUp', keyCode: 33 };
     const INSERT_KEY = { key: 'Insert', code: 'Insert', keyCode: 45 };
 
@@ -1172,6 +1314,7 @@
         }
     });
 
+    // --- Clean Box Overlay ---
     function createBoxOverlay(borderColor, fillColor) {
         const el = document.createElement('div');
         el.style.cssText = [
@@ -1310,6 +1453,7 @@
         if (showing) saveBox(CLICK_STORAGE_KEY, clickBox);
     });
 
+    // --- Single Click at Center of 2nd Box ---
     function clickCenterOfBoxOnce(b) {
         const cx = Math.round(b.x + b.w / 2);
         const cy = Math.round(b.y + b.h / 2);
@@ -1349,10 +1493,12 @@
         }
     }
 
+    // --- Press . Key 1 Time ---
     function pressDotOnce() {
         dispatchSingleKey('.', 'Period', 190, 46);
     }
 
+    // --- Marker Detection ---
     function isYellow(r, g, b) {
         return r >= 195 && g >= 170 && b <= 115;
     }
@@ -1577,14 +1723,17 @@
             firedOnce = true;
             sequenceRunning = true;
 
+            // 1. Click 2nd box once immediately & notify Edge via local relay
             clickCenterOfBoxOnce(clickBox);
             sendRelayTrigger(enemyCount);
 
+            // Stop scanning loop while waiting 5s
             if (timerId) {
                 clearInterval(timerId);
                 timerId = null;
             }
 
+            // 2. Wait 5s -> press '.' -> disable F1 & F4 -> enable F5 -> collapse UI -> stop F6 capture
             pendingKeyTimer = setTimeout(() => {
                 pendingKeyTimer = null;
                 pressDotOnce();
