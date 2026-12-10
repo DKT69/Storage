@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v2.8
+// @name         KuroMS Helper v2.9
 // @namespace    https://play.playkuro.com/
-// @version      2.8
+// @version      2.9
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -13,11 +13,14 @@
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
-    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v28';
-    const CONFIG_STORAGE_KEY = 'kuroms_config_v28';
+    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v29';
+    const CONFIG_STORAGE_KEY = 'kuroms_config_v29';
+    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v29';
 
     const RELAY_BASE_URL = 'http://127.0.0.1:8765';
     const POLL_INTERVAL_MS = 250;
+    const SENDER_PING_INTERVAL_MS = 1000;
+    const HEARTBEAT_INTERVAL_MS = 30000;
 
     const DEFAULT_MINIMAP_BOX = { x: 24, y: 155, w: 195, h: 52 };
     const DEFAULT_CLICK_BOX = { x: 300, y: 300, w: 70, h: 32 };
@@ -36,12 +39,26 @@
     const FISHING_WAIT_SECOND_Y_MS = 5000;
     const FISHING_CYCLE_INTERVAL_SEC = 2 * 60; // 2:00
 
-    // Auto Buff Echo timings
+    // Auto Echo Buff timings
     const ECHO_INITIAL_WAIT_SEC = 5;
     const ECHO_HOLD_DURATION_SEC = 5;
     const ECHO_BETWEEN_KEYS_WAIT_SEC = 2;
     const ECHO_HOLD_PULSE_MS = 80;
     const ECHO_COOLDOWN_SEC = 25 * 60; // 25:00
+
+    function getOrCreateClientId() {
+        try {
+            const existing = sessionStorage.getItem(CLIENT_ID_STORAGE_KEY);
+            if (existing) return existing;
+            const created = `kms-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+            sessionStorage.setItem(CLIENT_ID_STORAGE_KEY, created);
+            return created;
+        } catch {
+            return `kms-${Math.random().toString(36).slice(2, 10)}`;
+        }
+    }
+
+    const clientId = getOrCreateClientId();
 
     function makeKeySpec(key, code, keyCode, charCode = 0) {
         return { key, code, keyCode, charCode };
@@ -171,7 +188,7 @@
     }
 
     let cfg = loadConfig();
-    let listeningBinding = null; // { group: 'hotkeys'|'actions', field: string, btn: HTMLButtonElement }
+    let listeningBinding = null;
 
     let minimapBox = loadBox(MINIMAP_STORAGE_KEY, DEFAULT_MINIMAP_BOX);
     let clickBox = loadBox(CLICK_STORAGE_KEY, DEFAULT_CLICK_BOX);
@@ -187,15 +204,14 @@
     let lastTriggerId = 0;
     let lastPingMs = null;
     let pollTimer = null;
+    let senderPingTimer = null;
 
     let autoMtRunning = false;
     let xHoldTimer = null;
-    let xIsDown = false;
     let activeMtSpec = null;
 
     let autoStRunning = false;
     let cHoldTimer = null;
-    let cIsDown = false;
     let activeStSpec = null;
 
     let autoBuffRunning = false;
@@ -278,7 +294,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v2.8';
+    titleLabel.textContent = 'KuroMS Helper v2.9';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -375,8 +391,8 @@
 
     const autoMtUi = makeToggleRow('(F1) Auto MT', 'Disabled');
     const autoStUi = makeToggleRow('(F2) Auto ST', 'Disabled');
-    const autoBuffUi = makeToggleRow('(F3) Auto Buff', 'Ready');
-    const autoMaPotUi = makeToggleRow('(F4) Auto MA Pot', 'Disabled');
+    const autoBuffUi = makeToggleRow('(F3) Auto Skills Buff', 'Ready');
+    const autoMaPotUi = makeToggleRow('(F4) Auto Pot Buff', 'Disabled');
     const autoFishingUi = makeToggleRow('(F5) Auto Fishing', 'Disabled');
 
     bodyWrap.appendChild(autoMtUi.row);
@@ -438,12 +454,12 @@
     advBody.style.cssText = 'display:none;flex-direction:column;gap:4px;';
     advSection.appendChild(advBody);
 
-    const soloUi = makeToggleRow('(F6) Solo Bot', 'Disabled');
+    const soloUi = makeToggleRow('(F6) Solo Grind', 'Disabled');
     soloUi.row.style.padding = '3.5px 6px';
     soloUi.row.style.borderRadius = '6px';
     advBody.appendChild(soloUi.row);
 
-    // Auto Buff Echo moved above Relay Sync
+    // Auto Echo Buff above Relay Sync
     const echoRow = document.createElement('div');
     echoRow.style.cssText = [
         'cursor:pointer',
@@ -482,7 +498,7 @@
     ].join(';');
 
     const echoLabelText = document.createElement('span');
-    echoLabelText.textContent = 'Auto Buff Echo';
+    echoLabelText.textContent = 'Auto Echo Buff';
     echoLabelText.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 
     echoLeft.appendChild(echoCheckbox);
@@ -507,7 +523,7 @@
     echoRow.appendChild(echoBadge);
     advBody.appendChild(echoRow);
 
-    // Relay Sync below Auto Buff Echo
+    // Relay Sync below Auto Echo Buff
     const relayUi = makeToggleRow('Relay Sync', 'Off');
     relayUi.row.title = 'Click to cycle Relay Sync (Off / Sender / Receiver)';
     relayUi.row.style.padding = '3.5px 6px';
@@ -546,7 +562,7 @@
         return b;
     }
 
-    // Reset Relay directly below Ping/ms
+    // Reset Relay directly below Ping/ms (shown only for Sender)
     const resetRelayBtn = makeActionBtn('Reset Relay', '#334155');
     resetRelayBtn.style.width = '100%';
     resetRelayBtn.title = 'Reset relay id and enemy count back to 0';
@@ -640,8 +656,8 @@
         'position:absolute',
         'top:0',
         'left:213px',
-        'width:228px',
-        'max-height:460px',
+        'width:244px',
+        'max-height:470px',
         'overflow-y:auto',
         'display:none',
         'flex-direction:column',
@@ -760,10 +776,10 @@
 
     addBindRow(configPanel, 'Toggle Auto MT', 'hotkeys', 'f1');
     addBindRow(configPanel, 'Toggle Auto ST', 'hotkeys', 'f2');
-    addBindRow(configPanel, 'Run Auto Buff', 'hotkeys', 'f3');
-    addBindRow(configPanel, 'Toggle MA Pot', 'hotkeys', 'f4');
+    addBindRow(configPanel, 'Run Auto Skills Buff', 'hotkeys', 'f3');
+    addBindRow(configPanel, 'Toggle Auto Pot Buff', 'hotkeys', 'f4');
     addBindRow(configPanel, 'Toggle Fishing', 'hotkeys', 'f5');
-    addBindRow(configPanel, 'Toggle Solo Bot', 'hotkeys', 'f6');
+    addBindRow(configPanel, 'Toggle Solo Grind', 'hotkeys', 'f6');
 
     const actSectionLabel = document.createElement('div');
     actSectionLabel.textContent = 'ACTION KEYS';
@@ -772,15 +788,15 @@
 
     addBindRow(configPanel, 'Auto MT Hold', 'actions', 'mtKey');
     addBindRow(configPanel, 'Auto ST Hold', 'actions', 'stKey');
-    addBindRow(configPanel, 'Auto Buff #1 (A)', 'actions', 'buffKey1');
-    addBindRow(configPanel, 'Auto Buff #2 (S)', 'actions', 'buffKey2');
-    addBindRow(configPanel, 'MA Pot Key', 'actions', 'maPotKey');
-    addBindRow(configPanel, 'Fishing Key #1 (.)', 'actions', 'fishDotKey');
-    addBindRow(configPanel, 'Fishing Key #2 (Y)', 'actions', 'fishYKey');
-    addBindRow(configPanel, 'Echo Hold #1', 'actions', 'echoKey1');
-    addBindRow(configPanel, 'Echo Hold #2', 'actions', 'echoKey2');
+    addBindRow(configPanel, 'Auto Buff #1 Key', 'actions', 'buffKey1');
+    addBindRow(configPanel, 'Auto Buff #2 Key', 'actions', 'buffKey2');
+    addBindRow(configPanel, 'Auto Pot Buff Key', 'actions', 'maPotKey');
+    addBindRow(configPanel, 'Chairs Key', 'actions', 'fishDotKey');
+    addBindRow(configPanel, 'Storage Key', 'actions', 'fishYKey');
+    addBindRow(configPanel, 'Echo Key', 'actions', 'echoKey1');
+    addBindRow(configPanel, 'TimeLaps Key', 'actions', 'echoKey2');
 
-    // Configurable F3 Auto Buff Step Delay (default 3.5s)
+    // Configurable Auto Skills Buff Delay (default 3.5s)
     const delayRow = document.createElement('div');
     delayRow.style.cssText = [
         'display:flex',
@@ -795,8 +811,8 @@
     ].join(';');
 
     const delayLabel = document.createElement('span');
-    delayLabel.textContent = 'F3 Delay (sec):';
-    delayLabel.style.cssText = 'color:#e2e8f0;font-weight:600;';
+    delayLabel.textContent = 'Auto Skill Buff Delay Key';
+    delayLabel.style.cssText = 'color:#e2e8f0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 
     const delayInput = document.createElement('input');
     delayInput.type = 'number';
@@ -812,11 +828,11 @@
         'background:rgba(15,23,42,0.88)',
         'color:#f8fafc',
         'font:bold 9.5px monospace',
-        'text-align:right'
+        'text-align:right',
+        'flex-shrink:0'
     ].join(';');
 
-    delayInput.addEventListener('change', (e) => {
-        e.stopPropagation();
+    function applyDelayInput() {
         const val = parseFloat(delayInput.value);
         if (Number.isFinite(val) && val >= 0.1 && val <= 60) {
             cfg.buffStepDelaySec = Math.round(val * 100) / 100;
@@ -824,6 +840,11 @@
             cfg.buffStepDelaySec = 3.5;
         }
         delayInput.value = String(cfg.buffStepDelaySec);
+    }
+
+    delayInput.addEventListener('change', (e) => {
+        e.stopPropagation();
+        applyDelayInput();
         saveConfig(cfg);
     });
 
@@ -844,16 +865,34 @@
     });
     configPanel.appendChild(resetCfgBtn);
 
+    const saveCfgBtn = makeActionBtn('Save', '#0284c7');
+    saveCfgBtn.style.width = '100%';
+    saveCfgBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        applyDelayInput();
+        listeningBinding = null;
+        saveConfig(cfg);
+        refreshConfigLabels();
+        const prevText = saveCfgBtn.textContent;
+        saveCfgBtn.textContent = 'Saved!';
+        saveCfgBtn.style.background = '#059669';
+        setTimeout(() => {
+            saveCfgBtn.textContent = prevText;
+            saveCfgBtn.style.background = '#0284c7';
+        }, 1200);
+    });
+    configPanel.appendChild(saveCfgBtn);
+
     hud.appendChild(configPanel);
     document.body.appendChild(hud);
 
     function refreshConfigLabels() {
         autoMtUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f1)}) Auto MT`;
         autoStUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f2)}) Auto ST`;
-        autoBuffUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f3)}) Auto Buff`;
-        autoMaPotUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f4)}) Auto MA Pot`;
+        autoBuffUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f3)}) Auto Skills Buff`;
+        autoMaPotUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f4)}) Auto Pot Buff`;
         autoFishingUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f5)}) Auto Fishing`;
-        soloUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f6)}) Solo Bot`;
+        soloUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f6)}) Solo Grind`;
 
         bindingButtons.forEach((item) => {
             item.btn.textContent = formatKeyLabel(cfg[item.group][item.field]);
@@ -994,13 +1033,15 @@
             pingLine.textContent = 'Ping: Off';
             pingLine.style.color = '#94a3b8';
         } else if (relayConnected && lastPingMs !== null) {
-            pingLine.textContent = `Ping: ${lastPingMs}ms (id:#${lastTriggerId})`;
+            pingLine.textContent = relayMode === 'sender'
+                ? `Ping: ${lastPingMs}ms`
+                : `Ping: ${lastPingMs}ms (id:#${lastTriggerId})`;
             pingLine.style.color = '#34d399';
         } else if (consecutivePollErrors >= 2) {
             pingLine.textContent = 'Ping: Offline';
             pingLine.style.color = '#fbbf24';
         } else {
-            pingLine.textContent = 'Ping: Reconnecting...';
+            pingLine.textContent = 'Ping: Checking...';
             pingLine.style.color = '#38bdf8';
         }
     }
@@ -1030,10 +1071,17 @@
         if (relayMode === 'off') {
             setBadgeState(relayUi.badge, false, 'Off');
         } else if (relayMode === 'sender') {
-            setBadgeState(relayUi.badge, true, 'Sender');
-            relayUi.badge.style.color = '#38bdf8';
-            relayUi.badge.style.background = 'rgba(56,189,248,0.16)';
-            relayUi.badge.style.borderColor = 'rgba(56,189,248,0.38)';
+            if (relayConnected || consecutivePollErrors < 2) {
+                setBadgeState(relayUi.badge, true, 'Sender');
+                relayUi.badge.style.color = '#38bdf8';
+                relayUi.badge.style.background = 'rgba(56,189,248,0.16)';
+                relayUi.badge.style.borderColor = 'rgba(56,189,248,0.38)';
+            } else {
+                setBadgeState(relayUi.badge, false, 'Offline');
+                relayUi.badge.style.color = '#fbbf24';
+                relayUi.badge.style.background = 'rgba(251,191,36,0.16)';
+                relayUi.badge.style.borderColor = 'rgba(251,191,36,0.38)';
+            }
         } else {
             if (relayConnected) {
                 setBadgeState(relayUi.badge, true, 'Receiver');
@@ -1057,10 +1105,11 @@
 
     function syncRelayAndReceiverUI() {
         const isOff = relayMode === 'off';
+        const isSender = relayMode === 'sender';
         const isReceiver = relayMode === 'receiver';
 
         pingLine.style.display = isOff ? 'none' : 'block';
-        resetRelayBtn.style.display = isOff ? 'none' : 'block';
+        resetRelayBtn.style.display = isSender ? 'block' : 'none';
 
         previewCanvas.style.display = isReceiver ? 'none' : 'block';
         selectMapBtn.style.display = isReceiver ? 'none' : 'block';
@@ -1070,10 +1119,14 @@
         }
     }
 
-    function stopReceiverPolling() {
+    function stopRelayTimers() {
         if (pollTimer) {
             clearInterval(pollTimer);
             pollTimer = null;
+        }
+        if (senderPingTimer) {
+            clearInterval(senderPingTimer);
+            senderPingTimer = null;
         }
         pollInitialized = false;
         relayConnected = false;
@@ -1081,7 +1134,7 @@
         lastPingMs = null;
     }
 
-    function requestRelay(method, path, body, onSuccess, onError) {
+    function requestRelay(method, path, body, onSuccess, onError, updatePingDisplay = true) {
         const startTime = performance.now();
 
         const finishOk = (text) => {
@@ -1089,14 +1142,14 @@
             lastPingMs = elapsed;
             relayConnected = true;
             consecutivePollErrors = 0;
-            updatePingUI();
+            if (updatePingDisplay) updatePingUI();
             if (typeof onSuccess === 'function') onSuccess(text, elapsed);
         };
 
         const finishErr = () => {
             consecutivePollErrors++;
             relayConnected = false;
-            updatePingUI();
+            if (updatePingDisplay) updatePingUI();
             if (typeof onError === 'function') onError();
         };
 
@@ -1125,6 +1178,22 @@
             .catch(finishErr);
     }
 
+    function pingSenderOnce() {
+        if (relayMode !== 'sender') return;
+        requestRelay(
+            'GET',
+            '/status',
+            null,
+            () => {
+                updateRelayBadge();
+            },
+            () => {
+                updateRelayBadge();
+            },
+            true
+        );
+    }
+
     function sendRelayTrigger(enemyCount) {
         if (relayMode !== 'sender') return;
         const payload = JSON.stringify({ enemyCount, ts: Date.now() });
@@ -1148,7 +1217,8 @@
             },
             () => {
                 setRelayBadgeOverride('Send Err', true);
-            }
+            },
+            false
         );
     }
 
@@ -1168,7 +1238,8 @@
             },
             () => {
                 setRelayBadgeOverride('Reset Err', true);
-            }
+            },
+            false
         );
     });
 
@@ -1176,14 +1247,15 @@
         relayMode = nextMode;
         relayBadgeOverride = null;
         saveRelayMode(relayMode);
-        stopReceiverPolling();
+        stopRelayTimers();
         syncRelayAndReceiverUI();
 
         if (relayMode === 'off') {
             updatePingUI();
         } else if (relayMode === 'sender') {
-            pingLine.textContent = 'Ping: Sender Ready';
-            pingLine.style.color = '#38bdf8';
+            updatePingUI();
+            pingSenderOnce();
+            senderPingTimer = setInterval(pingSenderOnce, SENDER_PING_INTERVAL_MS);
         } else if (relayMode === 'receiver') {
             updatePingUI();
             pollReceiverOnce();
@@ -1191,6 +1263,33 @@
         }
         updateRelayBadge();
     }
+
+    // Heartbeat every 30s (even when relayMode === 'off') so relay.ps1 can report active count every 2 min
+    function sendHeartbeat() {
+        const payload = JSON.stringify({ clientId, mode: relayMode, ts: Date.now() });
+        if (typeof GM_xmlhttpRequest === 'function') {
+            GM_xmlhttpRequest({
+                method: 'POST',
+                url: `${RELAY_BASE_URL}/heartbeat`,
+                headers: { 'Content-Type': 'application/json' },
+                data: payload,
+                timeout: 1500,
+                onload: () => {},
+                onerror: () => {},
+                ontimeout: () => {}
+            });
+            return;
+        }
+        fetch(`${RELAY_BASE_URL}/heartbeat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+            cache: 'no-store'
+        }).catch(() => {});
+    }
+
+    sendHeartbeat();
+    setInterval(sendHeartbeat, HEARTBEAT_INTERVAL_MS);
 
     relayUi.row.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1407,6 +1506,13 @@
         syncHeaderDot();
     }
 
+    function stopAutoBuff() {
+        clearBuffTimers();
+        autoBuffRunning = false;
+        setBadgeState(autoBuffUi.badge, false, 'Ready');
+        syncHeaderDot();
+    }
+
     function triggerAutoBuffF3() {
         if (autoBuffRunning) return;
         clearBuffTimers();
@@ -1512,19 +1618,16 @@
             fishingSecondYTimer = null;
         }
 
-        // 1. Wait 5s -> press configurable dot key (default '.')
         fishingDotTimer = setTimeout(() => {
             fishingDotTimer = null;
             if (!autoFishingRunning) return;
             dispatchSingleSpec(cfg.actions.fishDotKey);
 
-            // 2. Wait 2s -> press configurable Y key (default 'y')
             fishingFirstYTimer = setTimeout(() => {
                 fishingFirstYTimer = null;
                 if (!autoFishingRunning) return;
                 dispatchSingleSpec(cfg.actions.fishYKey);
 
-                // 3. Wait 5s -> press Y key again
                 fishingSecondYTimer = setTimeout(() => {
                     fishingSecondYTimer = null;
                     if (!autoFishingRunning) return;
@@ -1905,9 +2008,20 @@
         }
     }
 
+    function disableCombatAndEchoForFishing() {
+        setAutoMt(false, false);
+        setAutoSt(false, false);
+        stopAutoBuff();
+        stopAutoMaPot();
+        if (buffEchoEnabled) {
+            setBuffEchoEnabled(false);
+        }
+    }
+
     function triggerTradeAndFishing(enemyCountVal, shouldCollapseUi = false) {
         if (enemyCountVal <= 0) return;
         clickCenterOfBoxOnce(clickBox);
+        disableCombatAndEchoForFishing();
         if (!autoFishingRunning) {
             startAutoFishing();
         }
@@ -1958,7 +2072,8 @@
             },
             () => {
                 updateRelayBadge();
-            }
+            },
+            true
         );
     }
 
@@ -2178,8 +2293,6 @@
             triggerTradeAndFishing(enemyCount, false);
             sendRelayTrigger(enemyCount);
 
-            setAutoMt(false, false);
-            stopAutoMaPot();
             setMainCollapsed(true);
             stopCapture();
         }
