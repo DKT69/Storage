@@ -1,9 +1,11 @@
 // ==UserScript==
-// @name         KuroMS Helper v2.3
+// @name         KuroMS Helper v2.5
 // @namespace    https://play.playkuro.com/
-// @version      2.3
+// @version      2.5
 // @match        https://play.playkuro.com/*
-// @grant        none
+// @grant        GM_xmlhttpRequest
+// @connect      127.0.0.1
+// @connect      localhost
 // ==/UserScript==
 
 (function () {
@@ -11,6 +13,9 @@
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
+    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_sender_mode_v1';
+
+    const RELAY_BASE_URL = 'http://127.0.0.1:8765';
 
     const DEFAULT_MINIMAP_BOX = { x: 24, y: 155, w: 195, h: 52 };
     const DEFAULT_CLICK_BOX = { x: 300, y: 300, w: 70, h: 32 };
@@ -58,6 +63,22 @@
         }
     }
 
+    function loadSenderEnabled() {
+        try {
+            return localStorage.getItem(RELAY_MODE_STORAGE_KEY) === 'sender';
+        } catch {
+            return false;
+        }
+    }
+
+    function saveSenderEnabled(enabled) {
+        try {
+            localStorage.setItem(RELAY_MODE_STORAGE_KEY, enabled ? 'sender' : 'off');
+        } catch {
+            // ignore
+        }
+    }
+
     function formatMMSS(totalSeconds) {
         const safe = Math.max(0, Math.floor(totalSeconds));
         const mins = Math.floor(safe / 60);
@@ -67,6 +88,8 @@
 
     let minimapBox = loadBox(MINIMAP_STORAGE_KEY, DEFAULT_MINIMAP_BOX);
     let clickBox = loadBox(CLICK_STORAGE_KEY, DEFAULT_CLICK_BOX);
+
+    let relaySenderEnabled = loadSenderEnabled();
 
     let autoMtRunning = false;
     let xHoldTimer = null;
@@ -135,7 +158,6 @@
         'user-select:none'
     ].join(';');
 
-    // Full-Width Aurora Top Header Row
     const headerRow = document.createElement('div');
     headerRow.style.cssText = [
         'width:100%',
@@ -155,7 +177,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v2.3';
+    titleLabel.textContent = 'KuroMS Helper v2.5';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -184,7 +206,6 @@
     headerRow.appendChild(collapseBtn);
     hud.appendChild(headerRow);
 
-    // Main Body Container (Hidden on Start)
     const bodyWrap = document.createElement('div');
     bodyWrap.style.cssText = 'display:none;flex-direction:column;gap:4px;padding:6px;box-sizing:border-box;';
     hud.appendChild(bodyWrap);
@@ -231,7 +252,6 @@
         return { row, badge };
     }
 
-    // Main Panel Rows: F1, F2, F3, F4, F5
     const autoMtUi = makeToggleRow('(F1) Auto MT', 'Disabled');
     const autoStUi = makeToggleRow('(F2) Auto ST', 'Disabled');
     const autoBuffUi = makeToggleRow('(F3) Auto Buff', 'Ready');
@@ -244,7 +264,6 @@
     bodyWrap.appendChild(autoMaPotUi.row);
     bodyWrap.appendChild(autoFishingUi.row);
 
-    // Collapsible "Advanced" Category (Starts Collapsed on Load)
     const advSection = document.createElement('div');
     advSection.style.cssText = [
         'display:flex',
@@ -298,13 +317,18 @@
     advBody.style.cssText = 'display:none;flex-direction:column;gap:4px;';
     advSection.appendChild(advBody);
 
-    // (F6) Solo Bot Row inside Advanced
     const soloUi = makeToggleRow('(F6) Solo Bot', 'Disabled');
     soloUi.row.style.padding = '3.5px 6px';
     soloUi.row.style.borderRadius = '6px';
     advBody.appendChild(soloUi.row);
 
-    // Auto Buff Echo Tick Box Row inside Advanced (below F6, no hotkey)
+    // Relay Sync Sender Row (Off <-> Sender)
+    const relayUi = makeToggleRow('Relay Sync', 'Off');
+    relayUi.row.title = 'Click to toggle Relay Sender (Off / Sender)';
+    relayUi.row.style.padding = '3.5px 6px';
+    relayUi.row.style.borderRadius = '6px';
+    advBody.appendChild(relayUi.row);
+
     const echoRow = document.createElement('div');
     echoRow.style.cssText = [
         'cursor:pointer',
@@ -368,7 +392,6 @@
     echoRow.appendChild(echoBadge);
     advBody.appendChild(echoRow);
 
-    // Compact Capture Preview Box inside Advanced
     const previewCanvas = document.createElement('canvas');
     previewCanvas.width = 185;
     previewCanvas.height = 56;
@@ -385,7 +408,6 @@
     const previewCtx = previewCanvas.getContext('2d');
     advBody.appendChild(previewCanvas);
 
-    // Enemy Count Row inside Advanced
     const enemyRow = document.createElement('div');
     enemyRow.style.cssText = [
         'display:flex',
@@ -418,7 +440,6 @@
     enemyRow.appendChild(enemyValue);
     advBody.appendChild(enemyRow);
 
-    // Map Box + Click Box inside Advanced
     const actionRow = document.createElement('div');
     actionRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:5px;';
 
@@ -447,7 +468,6 @@
 
     bodyWrap.appendChild(advSection);
 
-    // --- Public IP Row Below Advanced ---
     const ipRow = document.createElement('div');
     ipRow.title = 'Click to refresh Public IP';
     ipRow.style.cssText = [
@@ -528,7 +548,8 @@
             autoBuffRunning ||
             autoMaPotRunning ||
             autoFishingRunning ||
-            buffEchoEnabled;
+            buffEchoEnabled ||
+            relaySenderEnabled;
         dot.style.background = anyActive ? '#34d399' : '#f43f5e';
         dot.style.boxShadow = anyActive
             ? '0 0 8px rgba(52,211,153,0.7)'
@@ -575,6 +596,48 @@
         }
     }
 
+    function sendRelayTrigger(enemyCount) {
+        if (!relaySenderEnabled) return;
+        const payload = JSON.stringify({ enemyCount, ts: Date.now() });
+        if (typeof GM_xmlhttpRequest === 'function') {
+            GM_xmlhttpRequest({
+                method: 'POST',
+                url: `${RELAY_BASE_URL}/trigger`,
+                headers: { 'Content-Type': 'application/json' },
+                data: payload,
+                timeout: 1500
+            });
+            return;
+        }
+        fetch(`${RELAY_BASE_URL}/trigger`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+            cache: 'no-store'
+        }).catch(() => {});
+    }
+
+    function updateRelaySenderBadge() {
+        if (relaySenderEnabled) {
+            setBadgeState(relayUi.badge, true, 'Sender');
+            relayUi.badge.style.color = '#38bdf8';
+            relayUi.badge.style.background = 'rgba(56,189,248,0.16)';
+            relayUi.badge.style.borderColor = 'rgba(56,189,248,0.38)';
+        } else {
+            setBadgeState(relayUi.badge, false, 'Off');
+        }
+        syncHeaderDot();
+    }
+
+    relayUi.row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        relaySenderEnabled = !relaySenderEnabled;
+        saveSenderEnabled(relaySenderEnabled);
+        updateRelaySenderBadge();
+    });
+
+    updateRelaySenderBadge();
+
     collapseBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         setMainCollapsed(!mainCollapsed);
@@ -587,7 +650,6 @@
         advToggleBtn.textContent = advancedCollapsed ? '+' : '−';
     });
 
-    // Draggable HUD
     let hudDrag = null;
     const interactiveRows = [
         autoMtUi.row,
@@ -596,6 +658,7 @@
         autoMaPotUi.row,
         autoFishingUi.row,
         soloUi.row,
+        relayUi.row,
         echoRow,
         ipRow
     ];
@@ -614,7 +677,6 @@
         e.preventDefault();
     });
 
-    // --- Broadcast Key Helper ---
     function getKeyTargets() {
         const targets = [window, document, document.body];
         if (document.activeElement && !targets.includes(document.activeElement)) {
@@ -706,7 +768,6 @@
         });
     }
 
-    // --- (F1) Auto MT (Hold X) ---
     function startHoldingX() {
         if (xHoldTimer) {
             clearInterval(xHoldTimer);
@@ -756,7 +817,6 @@
         toggleAutoMtF1();
     });
 
-    // --- (F2) Auto ST (Hold C) ---
     function startHoldingC() {
         if (cHoldTimer) {
             clearInterval(cHoldTimer);
@@ -806,7 +866,6 @@
         toggleAutoStF2();
     });
 
-    // --- (F3) Auto Buff (Press A -> wait 3.5s -> Press S -> wait 3.5s -> Ready) ---
     function clearBuffTimers() {
         if (buffStepTimerA) {
             clearTimeout(buffStepTimerA);
@@ -850,7 +909,6 @@
         triggerAutoBuffF3();
     });
 
-    // --- (F4) Auto MA Pot (Press PageDown + 5:00 countdown repeat) ---
     function stopAutoMaPot() {
         autoMaPotRunning = false;
         if (maPotTicker) {
@@ -894,7 +952,6 @@
         toggleAutoMaPotF4();
     });
 
-    // --- (F5) Auto Fishing (Press Y -> wait 5s -> Press Y -> 2:00 repeat cycle) ---
     function clearFishingTimers() {
         if (fishingSecondPressTimer) {
             clearTimeout(fishingSecondPressTimer);
@@ -962,7 +1019,6 @@
         toggleAutoFishingF5();
     });
 
-    // --- Auto Buff Echo (Tick box, no hotkey: live 5s wait -> hold PageUp 5s -> live 2s wait -> hold Insert 5s -> live 25:00 cooldown) ---
     const PAGE_UP_KEY = { key: 'PageUp', code: 'PageUp', keyCode: 33 };
     const INSERT_KEY = { key: 'Insert', code: 'Insert', keyCode: 45 };
 
@@ -1116,7 +1172,6 @@
         }
     });
 
-    // --- Clean Box Overlay ---
     function createBoxOverlay(borderColor, fillColor) {
         const el = document.createElement('div');
         el.style.cssText = [
@@ -1255,7 +1310,6 @@
         if (showing) saveBox(CLICK_STORAGE_KEY, clickBox);
     });
 
-    // --- Single Click at Center of 2nd Box ---
     function clickCenterOfBoxOnce(b) {
         const cx = Math.round(b.x + b.w / 2);
         const cy = Math.round(b.y + b.h / 2);
@@ -1295,12 +1349,10 @@
         }
     }
 
-    // --- Press . Key 1 Time ---
     function pressDotOnce() {
         dispatchSingleKey('.', 'Period', 190, 46);
     }
 
-    // --- Marker Detection ---
     function isYellow(r, g, b) {
         return r >= 195 && g >= 170 && b <= 115;
     }
@@ -1525,16 +1577,14 @@
             firedOnce = true;
             sequenceRunning = true;
 
-            // 1. Click 2nd box once immediately
             clickCenterOfBoxOnce(clickBox);
+            sendRelayTrigger(enemyCount);
 
-            // Stop scanning loop while waiting 5s
             if (timerId) {
                 clearInterval(timerId);
                 timerId = null;
             }
 
-            // 2. Wait 5s -> press '.' -> disable F1 & F4 -> enable F5 -> collapse UI -> stop F6 capture
             pendingKeyTimer = setTimeout(() => {
                 pendingKeyTimer = null;
                 pressDotOnce();
