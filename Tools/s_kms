@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroHelper Sync v1
+// @name         KuroHelper Sync v1.1
 // @namespace    https://play.playkuro.com/
-// @version      1.0
+// @version      1.1
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -65,17 +65,18 @@
     let relayConnected = false;
     let pollInitialized = false;
     let lastTriggerId = 0;
+    let syncedEnemyCount = 0;
     let pollTimer = null;
     let sequenceBusy = false;
     let dotCountdownTimer = null;
 
-    // --- Compact 2026 Slate Glass + Aurora Mini HUD (Width: 168px) ---
+    // --- Compact 2026 Slate Glass + Aurora Mini HUD (Width: 174px) ---
     const hud = document.createElement('div');
     hud.style.cssText = [
         'position:fixed',
         'top:160px',
         'left:220px',
-        'width:168px',
+        'width:174px',
         'z-index:2147483647',
         'background:linear-gradient(180deg,rgba(19,25,38,0.93) 0%,rgba(11,15,24,0.96) 100%)',
         'backdrop-filter:blur(10px)',
@@ -113,7 +114,7 @@
     dot.style.cssText = 'width:6px;height:6px;border-radius:50%;background:#f43f5e;box-shadow:0 0 7px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroHelper Sync v1';
+    titleLabel.textContent = 'KuroHelper Sync v1.1';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -162,6 +163,56 @@
     syncRow.appendChild(statusBadge);
     bodyWrap.appendChild(syncRow);
 
+    // Synced Enemy Count Row
+    const enemyRow = document.createElement('div');
+    enemyRow.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'background:rgba(30,41,59,0.5)',
+        'border:1px solid rgba(148,163,184,0.14)',
+        'border-radius:6px',
+        'padding:3px 6px'
+    ].join(';');
+
+    const enemyLabel = document.createElement('span');
+    enemyLabel.textContent = 'Enemy count:';
+    enemyLabel.style.cssText = 'font-weight:600;color:#cbd5e1;';
+
+    const enemyValue = document.createElement('span');
+    enemyValue.textContent = '0';
+    enemyValue.style.cssText = [
+        'min-width:18px',
+        'text-align:center',
+        'font:bold 9.5px monospace',
+        'padding:1px 5px',
+        'border-radius:999px',
+        'color:#34d399',
+        'background:rgba(16,185,129,0.14)',
+        'border:1px solid rgba(52,211,153,0.32)'
+    ].join(';');
+
+    enemyRow.appendChild(enemyLabel);
+    enemyRow.appendChild(enemyValue);
+    bodyWrap.appendChild(enemyRow);
+
+    // Debug Trace Line
+    const debugLine = document.createElement('div');
+    debugLine.textContent = 'id:#0 | idle';
+    debugLine.style.cssText = [
+        'font-family:monospace',
+        'font-size:8.8px',
+        'color:#94a3b8',
+        'background:rgba(15,23,42,0.7)',
+        'border:1px solid rgba(148,163,184,0.12)',
+        'border-radius:5px',
+        'padding:2.5px 5px',
+        'white-space:nowrap',
+        'overflow:hidden',
+        'text-overflow:ellipsis'
+    ].join(';');
+    bodyWrap.appendChild(debugLine);
+
     const tradeBtn = document.createElement('button');
     tradeBtn.textContent = 'Trade Box';
     tradeBtn.style.cssText = [
@@ -179,7 +230,6 @@
 
     document.body.appendChild(hud);
 
-    // --- Draggable & Resizable Trade Box Overlay ---
     const tradeOverlay = document.createElement('div');
     tradeOverlay.style.cssText = [
         'position:fixed',
@@ -220,7 +270,14 @@
     let boxDrag = null;
 
     hud.addEventListener('mousedown', (e) => {
-        if (e.target === tradeBtn || e.target === syncRow || syncRow.contains(e.target)) {
+        if (
+            e.target === tradeBtn ||
+            e.target === syncRow ||
+            syncRow.contains(e.target) ||
+            e.target === enemyRow ||
+            enemyRow.contains(e.target) ||
+            e.target === debugLine
+        ) {
             return;
         }
         const rect = hud.getBoundingClientRect();
@@ -280,6 +337,24 @@
         tradeBtn.style.background = isShowing ? '#4f46e5' : '#0d9488';
         if (isShowing) saveTradeBox(tradeBox);
     });
+
+    function updateEnemyUI(count) {
+        const val = Math.max(0, Number(count) || 0);
+        enemyValue.textContent = String(val);
+        if (val > 0) {
+            enemyValue.style.color = '#fb7185';
+            enemyValue.style.background = 'rgba(244,63,94,0.18)';
+            enemyValue.style.borderColor = 'rgba(251,113,133,0.4)';
+        } else {
+            enemyValue.style.color = '#34d399';
+            enemyValue.style.background = 'rgba(16,185,129,0.14)';
+            enemyValue.style.borderColor = 'rgba(52,211,153,0.32)';
+        }
+    }
+
+    function setDebugText(msg) {
+        debugLine.textContent = `id:#${lastTriggerId} | ${msg}`;
+    }
 
     function updateStatusUI(overrideText = null) {
         const active = syncEnabled || sequenceBusy;
@@ -392,7 +467,7 @@
         }
     }
 
-    function runSyncedTradeSequence() {
+    function runSyncedTradeSequence(enemyCountVal) {
         if (sequenceBusy) return;
         sequenceBusy = true;
 
@@ -401,10 +476,9 @@
             dotCountdownTimer = null;
         }
 
-        // 1. Press trade button immediately
         clickTradeBoxOnce();
+        setDebugText(`clicked E:${enemyCountVal}`);
 
-        // 2. Wait 5s -> press '.' key
         let left = WAIT_BEFORE_DOT_SEC;
         updateStatusUI(`${left}s`);
 
@@ -415,6 +489,7 @@
                 dotCountdownTimer = null;
                 pressDotOnce();
                 sequenceBusy = false;
+                setDebugText(`dot sent E:${enemyCountVal}`);
                 updateStatusUI();
                 return;
             }
@@ -428,17 +503,27 @@
         const handlePayload = (text) => {
             const wasConnected = relayConnected;
             relayConnected = true;
+
             let data = {};
             try {
                 data = text ? JSON.parse(text) : {};
             } catch {
                 data = {};
             }
+
             const id = Number(data && data.id) || 0;
+            const eCount = Number(data && data.enemyCount) || 0;
+            syncedEnemyCount = eCount;
+            updateEnemyUI(syncedEnemyCount);
 
             if (!pollInitialized) {
                 pollInitialized = true;
                 lastTriggerId = id;
+                if (id > 0 && eCount > 0) {
+                    runSyncedTradeSequence(eCount);
+                } else {
+                    setDebugText(`poll ok E:${eCount}`);
+                }
                 if (!sequenceBusy) updateStatusUI();
                 return;
             }
@@ -449,15 +534,18 @@
 
             if (id > lastTriggerId) {
                 lastTriggerId = id;
-                runSyncedTradeSequence();
+                runSyncedTradeSequence(eCount);
+            } else if (!sequenceBusy) {
+                setDebugText(`poll ok E:${eCount}`);
             }
         };
 
-        const handleFail = () => {
+        const handleFail = (errDetail) => {
             if (relayConnected || !pollInitialized) {
                 relayConnected = false;
                 if (!sequenceBusy) updateStatusUI();
             }
+            setDebugText(errDetail || 'poll err');
         };
 
         if (typeof GM_xmlhttpRequest === 'function') {
@@ -469,19 +557,19 @@
                     if (res.status >= 200 && res.status < 300) {
                         handlePayload(res.responseText);
                     } else {
-                        handleFail();
+                        handleFail(`http ${res.status}`);
                     }
                 },
-                onerror: handleFail,
-                ontimeout: handleFail
+                onerror: () => handleFail('gm err'),
+                ontimeout: () => handleFail('timeout')
             });
             return;
         }
 
         fetch(`${RELAY_BASE_URL}/poll`, { cache: 'no-store' })
-            .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP'))))
+            .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`http ${r.status}`))))
             .then(handlePayload)
-            .catch(handleFail);
+            .catch((e) => handleFail(e && e.message ? e.message : 'fetch err'));
     }
 
     function setSyncEnabled(enabled) {
@@ -496,10 +584,11 @@
         relayConnected = false;
 
         if (syncEnabled) {
+            setDebugText('connecting...');
             pollRelay();
             pollTimer = setInterval(pollRelay, POLL_INTERVAL_MS);
-        } else if (!sequenceBusy) {
-            updateStatusUI();
+        } else {
+            setDebugText('paused');
         }
         updateStatusUI(sequenceBusy ? undefined : null);
     }
