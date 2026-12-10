@@ -1,8 +1,12 @@
+# Set to $true if you want every /poll request printed in the console
+$LogPolls = $false
+
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://127.0.0.1:8765/")
 $listener.Start()
 
-Write-Host "[KuroMS Relay] Listening on http://127.0.0.1:8765 (Ctrl+C to stop)"
+$nowStr = (Get-Date).ToString("HH:mm:ss")
+Write-Host "[$nowStr] [KuroMS Relay] Listening on http://127.0.0.1:8765 (Ctrl+C to stop)"
 
 $lastTriggerId = 0
 $lastTs = 0
@@ -25,6 +29,7 @@ try {
         }
 
         $path = $req.Url.AbsolutePath
+        $stamp = (Get-Date).ToString("HH:mm:ss")
 
         if ($req.HttpMethod -eq "POST" -and $path -eq "/trigger") {
             $reader = New-Object System.IO.StreamReader($req.InputStream, $req.ContentEncoding)
@@ -49,11 +54,14 @@ try {
             $res.StatusCode = 200
             $res.OutputStream.Write($bytes, 0, $bytes.Length)
             $res.Close()
-            Write-Host "[POST /trigger] id=#$lastTriggerId enemyCount=$lastEnemyCount"
+            Write-Host "[$stamp] [POST /trigger] id=#$lastTriggerId enemyCount=$lastEnemyCount body=$body"
             continue
         }
 
         if ($req.HttpMethod -eq "GET" -and ($path -eq "/poll" -or $path -eq "/status")) {
+            if ($LogPolls -and $path -eq "/poll") {
+                Write-Host "[$stamp] [GET /poll] id=#$lastTriggerId enemyCount=$lastEnemyCount"
+            }
             $payload = "{`"ok`":true,`"id`":$lastTriggerId,`"ts`":$lastTs,`"enemyCount`":$lastEnemyCount}"
             $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
             $res.ContentType = "application/json"
