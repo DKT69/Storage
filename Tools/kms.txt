@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v2.7
+// @name         KuroMS Helper v2.8
 // @namespace    https://play.playkuro.com/
-// @version      2.7
+// @version      2.8
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -13,7 +13,8 @@
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
-    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v27';
+    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v28';
+    const CONFIG_STORAGE_KEY = 'kuroms_config_v28';
 
     const RELAY_BASE_URL = 'http://127.0.0.1:8765';
     const POLL_INTERVAL_MS = 250;
@@ -27,7 +28,6 @@
     const SCAN_INTERVAL_MS = 120;
     const HOLD_X_PULSE_MS = 80;
     const HOLD_C_PULSE_MS = 80;
-    const BUFF_STEP_DELAY_MS = 3500;
     const MA_POT_INTERVAL_SEC = 5 * 60; // 5:00
 
     // (F5) Auto Fishing: wait 5s -> '.' -> wait 2s -> 'y' -> wait 5s -> 'y', repeat every 2:00
@@ -42,6 +42,84 @@
     const ECHO_BETWEEN_KEYS_WAIT_SEC = 2;
     const ECHO_HOLD_PULSE_MS = 80;
     const ECHO_COOLDOWN_SEC = 25 * 60; // 25:00
+
+    function makeKeySpec(key, code, keyCode, charCode = 0) {
+        return { key, code, keyCode, charCode };
+    }
+
+    function specFromKeyboardEvent(e) {
+        const key = e.key || '';
+        const code = e.code || '';
+        const keyCode = Number(e.keyCode || e.which || 0);
+        let charCode = 0;
+        if (key.length === 1) {
+            charCode = key.charCodeAt(0);
+        } else if (key === 'Enter') {
+            charCode = 13;
+        } else if (key === ' ') {
+            charCode = 32;
+        }
+        return { key, code, keyCode, charCode };
+    }
+
+    function formatKeyLabel(spec) {
+        if (!spec || !spec.key) return 'None';
+        if (spec.key === ' ') return 'Space';
+        if (spec.key.length === 1) return spec.key.toUpperCase();
+        return spec.key;
+    }
+
+    function getDefaultConfig() {
+        return {
+            buffStepDelaySec: 3.5,
+            hotkeys: {
+                f1: makeKeySpec('F1', 'F1', 112, 0),
+                f2: makeKeySpec('F2', 'F2', 113, 0),
+                f3: makeKeySpec('F3', 'F3', 114, 0),
+                f4: makeKeySpec('F4', 'F4', 115, 0),
+                f5: makeKeySpec('F5', 'F5', 116, 0),
+                f6: makeKeySpec('F6', 'F6', 117, 0)
+            },
+            actions: {
+                mtKey: makeKeySpec('x', 'KeyX', 88, 120),
+                stKey: makeKeySpec('c', 'KeyC', 67, 99),
+                buffKey1: makeKeySpec('a', 'KeyA', 65, 97),
+                buffKey2: makeKeySpec('s', 'KeyS', 83, 115),
+                maPotKey: makeKeySpec('PageDown', 'PageDown', 34, 0),
+                fishDotKey: makeKeySpec('.', 'Period', 190, 46),
+                fishYKey: makeKeySpec('y', 'KeyY', 89, 121),
+                echoKey1: makeKeySpec('PageUp', 'PageUp', 33, 0),
+                echoKey2: makeKeySpec('Insert', 'Insert', 45, 0)
+            }
+        };
+    }
+
+    function loadConfig() {
+        const defs = getDefaultConfig();
+        try {
+            const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
+            if (!raw) return defs;
+            const parsed = JSON.parse(raw);
+            const delayVal = Number(parsed.buffStepDelaySec);
+            return {
+                buffStepDelaySec: Number.isFinite(delayVal) && delayVal >= 0.1 && delayVal <= 60
+                    ? delayVal
+                    : defs.buffStepDelaySec,
+                hotkeys: { ...defs.hotkeys, ...(parsed.hotkeys || {}) },
+                actions: { ...defs.actions, ...(parsed.actions || {}) }
+            };
+        } catch {
+            return defs;
+        }
+    }
+
+    function saveConfig(cfg) {
+        try {
+            localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(cfg));
+        } catch {
+            // ignore
+        }
+    }
 
     function loadBox(key, fallback) {
         try {
@@ -92,6 +170,9 @@
         return `${mins}:${String(secs).padStart(2, '0')}`;
     }
 
+    let cfg = loadConfig();
+    let listeningBinding = null; // { group: 'hotkeys'|'actions', field: string, btn: HTMLButtonElement }
+
     let minimapBox = loadBox(MINIMAP_STORAGE_KEY, DEFAULT_MINIMAP_BOX);
     let clickBox = loadBox(CLICK_STORAGE_KEY, DEFAULT_CLICK_BOX);
 
@@ -110,10 +191,12 @@
     let autoMtRunning = false;
     let xHoldTimer = null;
     let xIsDown = false;
+    let activeMtSpec = null;
 
     let autoStRunning = false;
     let cHoldTimer = null;
     let cIsDown = false;
+    let activeStSpec = null;
 
     let autoBuffRunning = false;
     let buffStepTimerA = null;
@@ -141,6 +224,7 @@
     let soloBotEnabled = false;
     let mainCollapsed = true;
     let advancedCollapsed = true;
+    let settingsOpen = false;
     let triggeredForEvent = false;
 
     let stream = null;
@@ -163,7 +247,7 @@
         'border:1px solid rgba(148,163,184,0.22)',
         'border-radius:10px',
         'padding:0',
-        'overflow:hidden',
+        'overflow:visible',
         'font:10.5px/1.2 Inter,system-ui,-apple-system,sans-serif',
         'display:flex',
         'flex-direction:column',
@@ -182,6 +266,7 @@
         'justify-content:space-between',
         'background:linear-gradient(90deg,rgba(14,165,233,0.22) 0%,rgba(99,102,241,0.22) 100%)',
         'border-bottom:1px solid rgba(148,163,184,0.18)',
+        'border-radius:10px 10px 0 0',
         'padding:6px 8px',
         'box-sizing:border-box'
     ].join(';');
@@ -193,7 +278,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v2.7';
+    titleLabel.textContent = 'KuroMS Helper v2.8';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -202,6 +287,24 @@
 
     titleWrap.appendChild(dot);
     titleWrap.appendChild(titleLabel);
+
+    const headerBtnsWrap = document.createElement('div');
+    headerBtnsWrap.style.cssText = 'display:flex;align-items:center;gap:4px;';
+
+    const settingsBtn = document.createElement('button');
+    settingsBtn.textContent = '⚙';
+    settingsBtn.title = 'Key & Timing Configuration';
+    settingsBtn.style.cssText = [
+        'cursor:pointer',
+        'width:19px',
+        'height:17px',
+        'border-radius:5px',
+        'border:1px solid rgba(56,189,248,0.35)',
+        'background:rgba(14,165,233,0.2)',
+        'color:#bae6fd',
+        'font:bold 11px/1 monospace',
+        'padding:0'
+    ].join(';');
 
     const collapseBtn = document.createElement('button');
     collapseBtn.textContent = '+';
@@ -218,8 +321,10 @@
         'padding:0'
     ].join(';');
 
+    headerBtnsWrap.appendChild(settingsBtn);
+    headerBtnsWrap.appendChild(collapseBtn);
     headerRow.appendChild(titleWrap);
-    headerRow.appendChild(collapseBtn);
+    headerRow.appendChild(headerBtnsWrap);
     hud.appendChild(headerRow);
 
     const bodyWrap = document.createElement('div');
@@ -265,7 +370,7 @@
 
         row.appendChild(left);
         row.appendChild(badge);
-        return { row, badge };
+        return { row, left, badge };
     }
 
     const autoMtUi = makeToggleRow('(F1) Auto MT', 'Disabled');
@@ -338,28 +443,7 @@
     soloUi.row.style.borderRadius = '6px';
     advBody.appendChild(soloUi.row);
 
-    const relayUi = makeToggleRow('Relay Sync', 'Off');
-    relayUi.row.title = 'Click to cycle Relay Sync (Off / Sender / Receiver)';
-    relayUi.row.style.padding = '3.5px 6px';
-    relayUi.row.style.borderRadius = '6px';
-    advBody.appendChild(relayUi.row);
-
-    const pingLine = document.createElement('div');
-    pingLine.textContent = 'Ping: Off';
-    pingLine.style.cssText = [
-        'font-family:monospace',
-        'font-size:9px',
-        'color:#94a3b8',
-        'background:rgba(15,23,42,0.7)',
-        'border:1px solid rgba(148,163,184,0.12)',
-        'border-radius:5px',
-        'padding:2.5px 5px',
-        'white-space:nowrap',
-        'overflow:hidden',
-        'text-overflow:ellipsis'
-    ].join(';');
-    advBody.appendChild(pingLine);
-
+    // Auto Buff Echo moved above Relay Sync
     const echoRow = document.createElement('div');
     echoRow.style.cssText = [
         'cursor:pointer',
@@ -423,6 +507,51 @@
     echoRow.appendChild(echoBadge);
     advBody.appendChild(echoRow);
 
+    // Relay Sync below Auto Buff Echo
+    const relayUi = makeToggleRow('Relay Sync', 'Off');
+    relayUi.row.title = 'Click to cycle Relay Sync (Off / Sender / Receiver)';
+    relayUi.row.style.padding = '3.5px 6px';
+    relayUi.row.style.borderRadius = '6px';
+    advBody.appendChild(relayUi.row);
+
+    const pingLine = document.createElement('div');
+    pingLine.textContent = 'Ping: Off';
+    pingLine.style.cssText = [
+        'font-family:monospace',
+        'font-size:9px',
+        'color:#94a3b8',
+        'background:rgba(15,23,42,0.7)',
+        'border:1px solid rgba(148,163,184,0.12)',
+        'border-radius:5px',
+        'padding:2.5px 5px',
+        'white-space:nowrap',
+        'overflow:hidden',
+        'text-overflow:ellipsis'
+    ].join(';');
+    advBody.appendChild(pingLine);
+
+    function makeActionBtn(text, bg) {
+        const b = document.createElement('button');
+        b.textContent = text;
+        b.style.cssText = [
+            'cursor:pointer',
+            `background:${bg}`,
+            'color:#f8fafc',
+            'border:1px solid rgba(255,255,255,0.12)',
+            'border-radius:6px',
+            'padding:4px 5px',
+            'font:bold 10px monospace',
+            'white-space:nowrap'
+        ].join(';');
+        return b;
+    }
+
+    // Reset Relay directly below Ping/ms
+    const resetRelayBtn = makeActionBtn('Reset Relay', '#334155');
+    resetRelayBtn.style.width = '100%';
+    resetRelayBtn.title = 'Reset relay id and enemy count back to 0';
+    advBody.appendChild(resetRelayBtn);
+
     const previewCanvas = document.createElement('canvas');
     previewCanvas.width = 185;
     previewCanvas.height = 56;
@@ -474,33 +603,12 @@
     const actionRow = document.createElement('div');
     actionRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:5px;';
 
-    function makeActionBtn(text, bg) {
-        const b = document.createElement('button');
-        b.textContent = text;
-        b.style.cssText = [
-            'cursor:pointer',
-            `background:${bg}`,
-            'color:#f8fafc',
-            'border:1px solid rgba(255,255,255,0.12)',
-            'border-radius:6px',
-            'padding:4px 5px',
-            'font:bold 10px monospace',
-            'white-space:nowrap'
-        ].join(';');
-        return b;
-    }
-
     const selectMapBtn = makeActionBtn('Map Box', '#0284c7');
     const selectTradeBtn = makeActionBtn('Trade Box', '#4f46e5');
 
     actionRow.appendChild(selectMapBtn);
     actionRow.appendChild(selectTradeBtn);
     advBody.appendChild(actionRow);
-
-    const resetRelayBtn = makeActionBtn('Reset Relay', '#334155');
-    resetRelayBtn.style.width = '100%';
-    resetRelayBtn.title = 'Reset relay id and enemy count back to 0';
-    advBody.appendChild(resetRelayBtn);
 
     bodyWrap.appendChild(advSection);
 
@@ -526,7 +634,256 @@
     ipRow.appendChild(ipText);
     bodyWrap.appendChild(ipRow);
 
+    // --- Separate Key & Timing Configuration Page ---
+    const configPanel = document.createElement('div');
+    configPanel.style.cssText = [
+        'position:absolute',
+        'top:0',
+        'left:213px',
+        'width:228px',
+        'max-height:460px',
+        'overflow-y:auto',
+        'display:none',
+        'flex-direction:column',
+        'gap:5px',
+        'background:linear-gradient(180deg,rgba(19,25,38,0.97) 0%,rgba(11,15,24,0.99) 100%)',
+        'backdrop-filter:blur(12px)',
+        '-webkit-backdrop-filter:blur(12px)',
+        'color:#e6edf7',
+        'border:1px solid rgba(56,189,248,0.32)',
+        'border-radius:10px',
+        'padding:7px',
+        'box-sizing:border-box',
+        'box-shadow:0 12px 32px rgba(2,6,23,0.78)',
+        'font:10px/1.2 Inter,system-ui,-apple-system,sans-serif',
+        'cursor:default'
+    ].join(';');
+
+    const cfgHeader = document.createElement('div');
+    cfgHeader.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'padding-bottom:4px',
+        'border-bottom:1px solid rgba(148,163,184,0.18)',
+        'font-weight:700',
+        'font-size:10.5px'
+    ].join(';');
+
+    const cfgTitle = document.createElement('span');
+    cfgTitle.textContent = 'Key & Timing Config';
+    cfgTitle.style.cssText = 'color:#7dd3fc;';
+
+    const cfgCloseBtn = document.createElement('button');
+    cfgCloseBtn.textContent = '✕';
+    cfgCloseBtn.title = 'Close Config';
+    cfgCloseBtn.style.cssText = [
+        'cursor:pointer',
+        'width:18px',
+        'height:16px',
+        'border-radius:4px',
+        'border:1px solid rgba(148,163,184,0.28)',
+        'background:rgba(30,41,59,0.8)',
+        'color:#e2e8f0',
+        'font:bold 10px/1 monospace',
+        'padding:0'
+    ].join(';');
+
+    cfgHeader.appendChild(cfgTitle);
+    cfgHeader.appendChild(cfgCloseBtn);
+    configPanel.appendChild(cfgHeader);
+
+    const cfgHint = document.createElement('div');
+    cfgHint.textContent = 'Click any key button and press a key.';
+    cfgHint.style.cssText = 'font-size:9px;color:#94a3b8;font-family:monospace;';
+    configPanel.appendChild(cfgHint);
+
+    const bindingButtons = [];
+
+    function addBindRow(parent, label, group, field) {
+        const row = document.createElement('div');
+        row.style.cssText = [
+            'display:flex',
+            'align-items:center',
+            'justify-content:space-between',
+            'gap:6px',
+            'background:rgba(30,41,59,0.52)',
+            'border:1px solid rgba(148,163,184,0.14)',
+            'border-radius:6px',
+            'padding:3px 6px'
+        ].join(';');
+
+        const lbl = document.createElement('span');
+        lbl.textContent = label;
+        lbl.style.cssText = 'color:#e2e8f0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+
+        const btn = document.createElement('button');
+        btn.textContent = formatKeyLabel(cfg[group][field]);
+        btn.style.cssText = [
+            'cursor:pointer',
+            'min-width:58px',
+            'padding:2px 6px',
+            'border-radius:5px',
+            'border:1px solid rgba(56,189,248,0.35)',
+            'background:rgba(15,23,42,0.85)',
+            'color:#bae6fd',
+            'font:bold 9.5px monospace',
+            'text-align:center',
+            'flex-shrink:0'
+        ].join(';');
+
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (listeningBinding && listeningBinding.btn) {
+                listeningBinding.btn.textContent = formatKeyLabel(
+                    cfg[listeningBinding.group][listeningBinding.field]
+                );
+                listeningBinding.btn.style.background = 'rgba(15,23,42,0.85)';
+                listeningBinding.btn.style.color = '#bae6fd';
+            }
+            listeningBinding = { group, field, btn };
+            btn.textContent = 'Press...';
+            btn.style.background = '#0284c7';
+            btn.style.color = '#ffffff';
+        });
+
+        row.appendChild(lbl);
+        row.appendChild(btn);
+        parent.appendChild(row);
+        bindingButtons.push({ group, field, btn });
+    }
+
+    const hkSectionLabel = document.createElement('div');
+    hkSectionLabel.textContent = 'HOTKEYS (F1-F6)';
+    hkSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#38bdf8;letter-spacing:0.4px;margin-top:2px;';
+    configPanel.appendChild(hkSectionLabel);
+
+    addBindRow(configPanel, 'Toggle Auto MT', 'hotkeys', 'f1');
+    addBindRow(configPanel, 'Toggle Auto ST', 'hotkeys', 'f2');
+    addBindRow(configPanel, 'Run Auto Buff', 'hotkeys', 'f3');
+    addBindRow(configPanel, 'Toggle MA Pot', 'hotkeys', 'f4');
+    addBindRow(configPanel, 'Toggle Fishing', 'hotkeys', 'f5');
+    addBindRow(configPanel, 'Toggle Solo Bot', 'hotkeys', 'f6');
+
+    const actSectionLabel = document.createElement('div');
+    actSectionLabel.textContent = 'ACTION KEYS';
+    actSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#a78bfa;letter-spacing:0.4px;margin-top:3px;';
+    configPanel.appendChild(actSectionLabel);
+
+    addBindRow(configPanel, 'Auto MT Hold', 'actions', 'mtKey');
+    addBindRow(configPanel, 'Auto ST Hold', 'actions', 'stKey');
+    addBindRow(configPanel, 'Auto Buff #1 (A)', 'actions', 'buffKey1');
+    addBindRow(configPanel, 'Auto Buff #2 (S)', 'actions', 'buffKey2');
+    addBindRow(configPanel, 'MA Pot Key', 'actions', 'maPotKey');
+    addBindRow(configPanel, 'Fishing Key #1 (.)', 'actions', 'fishDotKey');
+    addBindRow(configPanel, 'Fishing Key #2 (Y)', 'actions', 'fishYKey');
+    addBindRow(configPanel, 'Echo Hold #1', 'actions', 'echoKey1');
+    addBindRow(configPanel, 'Echo Hold #2', 'actions', 'echoKey2');
+
+    // Configurable F3 Auto Buff Step Delay (default 3.5s)
+    const delayRow = document.createElement('div');
+    delayRow.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'gap:6px',
+        'background:rgba(30,41,59,0.52)',
+        'border:1px solid rgba(148,163,184,0.14)',
+        'border-radius:6px',
+        'padding:3.5px 6px',
+        'margin-top:2px'
+    ].join(';');
+
+    const delayLabel = document.createElement('span');
+    delayLabel.textContent = 'F3 Delay (sec):';
+    delayLabel.style.cssText = 'color:#e2e8f0;font-weight:600;';
+
+    const delayInput = document.createElement('input');
+    delayInput.type = 'number';
+    delayInput.min = '0.1';
+    delayInput.max = '60';
+    delayInput.step = '0.1';
+    delayInput.value = String(cfg.buffStepDelaySec);
+    delayInput.style.cssText = [
+        'width:56px',
+        'padding:2px 4px',
+        'border-radius:5px',
+        'border:1px solid rgba(56,189,248,0.35)',
+        'background:rgba(15,23,42,0.88)',
+        'color:#f8fafc',
+        'font:bold 9.5px monospace',
+        'text-align:right'
+    ].join(';');
+
+    delayInput.addEventListener('change', (e) => {
+        e.stopPropagation();
+        const val = parseFloat(delayInput.value);
+        if (Number.isFinite(val) && val >= 0.1 && val <= 60) {
+            cfg.buffStepDelaySec = Math.round(val * 100) / 100;
+        } else {
+            cfg.buffStepDelaySec = 3.5;
+        }
+        delayInput.value = String(cfg.buffStepDelaySec);
+        saveConfig(cfg);
+    });
+
+    delayRow.appendChild(delayLabel);
+    delayRow.appendChild(delayInput);
+    configPanel.appendChild(delayRow);
+
+    const resetCfgBtn = makeActionBtn('Reset Defaults', '#334155');
+    resetCfgBtn.style.width = '100%';
+    resetCfgBtn.style.marginTop = '2px';
+    resetCfgBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        cfg = getDefaultConfig();
+        saveConfig(cfg);
+        listeningBinding = null;
+        delayInput.value = String(cfg.buffStepDelaySec);
+        refreshConfigLabels();
+    });
+    configPanel.appendChild(resetCfgBtn);
+
+    hud.appendChild(configPanel);
     document.body.appendChild(hud);
+
+    function refreshConfigLabels() {
+        autoMtUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f1)}) Auto MT`;
+        autoStUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f2)}) Auto ST`;
+        autoBuffUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f3)}) Auto Buff`;
+        autoMaPotUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f4)}) Auto MA Pot`;
+        autoFishingUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f5)}) Auto Fishing`;
+        soloUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f6)}) Solo Bot`;
+
+        bindingButtons.forEach((item) => {
+            item.btn.textContent = formatKeyLabel(cfg[item.group][item.field]);
+            item.btn.style.background = 'rgba(15,23,42,0.85)';
+            item.btn.style.color = '#bae6fd';
+        });
+    }
+
+    function setSettingsOpen(open) {
+        settingsOpen = Boolean(open);
+        if (!settingsOpen && listeningBinding) {
+            listeningBinding = null;
+            refreshConfigLabels();
+        }
+        configPanel.style.display = settingsOpen ? 'flex' : 'none';
+        settingsBtn.style.background = settingsOpen ? '#0284c7' : 'rgba(14,165,233,0.2)';
+        settingsBtn.style.color = settingsOpen ? '#ffffff' : '#bae6fd';
+    }
+
+    settingsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setSettingsOpen(!settingsOpen);
+    });
+
+    cfgCloseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setSettingsOpen(false);
+    });
+
+    refreshConfigLabels();
 
     async function fetchPublicIpInfo() {
         ipText.textContent = 'Public IP : Checking...';
@@ -678,7 +1035,6 @@
             relayUi.badge.style.background = 'rgba(56,189,248,0.16)';
             relayUi.badge.style.borderColor = 'rgba(56,189,248,0.38)';
         } else {
-            // receiver
             if (relayConnected) {
                 setBadgeState(relayUi.badge, true, 'Receiver');
                 relayUi.badge.style.color = '#34d399';
@@ -699,8 +1055,13 @@
         syncHeaderDot();
     }
 
-    function syncReceiverModeUI() {
+    function syncRelayAndReceiverUI() {
+        const isOff = relayMode === 'off';
         const isReceiver = relayMode === 'receiver';
+
+        pingLine.style.display = isOff ? 'none' : 'block';
+        resetRelayBtn.style.display = isOff ? 'none' : 'block';
+
         previewCanvas.style.display = isReceiver ? 'none' : 'block';
         selectMapBtn.style.display = isReceiver ? 'none' : 'block';
         actionRow.style.gridTemplateColumns = isReceiver ? '1fr' : '1fr 1fr';
@@ -816,7 +1177,7 @@
         relayBadgeOverride = null;
         saveRelayMode(relayMode);
         stopReceiverPolling();
-        syncReceiverModeUI();
+        syncRelayAndReceiverUI();
 
         if (relayMode === 'off') {
             updatePingUI();
@@ -864,6 +1225,8 @@
     hud.addEventListener('mousedown', (e) => {
         if (
             e.target.tagName === 'BUTTON' ||
+            e.target.tagName === 'INPUT' ||
+            configPanel.contains(e.target) ||
             interactiveRows.some((r) => e.target === r || r.contains(e.target))
         ) {
             return;
@@ -907,37 +1270,13 @@
         return targets;
     }
 
-    function dispatchSingleKey(key, code, keyCode, charCode = 0) {
-        focusGameSurface();
-        const base = {
-            key,
-            code,
-            keyCode,
-            which: keyCode,
-            repeat: false,
-            bubbles: true,
-            cancelable: true,
-            composed: true,
-            view: window
-        };
-
-        getKeyTargets().forEach((target) => {
-            try {
-                target.dispatchEvent(new KeyboardEvent('keydown', { ...base, charCode: 0 }));
-                if (charCode > 0) {
-                    target.dispatchEvent(new KeyboardEvent('keypress', { ...base, charCode }));
-                }
-                target.dispatchEvent(new KeyboardEvent('keyup', { ...base, charCode: 0 }));
-            } catch {
-                // ignore
-            }
-        });
-    }
-
-    function dispatchLetterKey(type, letter, code, keyCode, charCode, repeat = false) {
+    function dispatchKeySpec(type, spec, repeat = false) {
+        if (!spec || !spec.key) return;
+        const keyCode = Number(spec.keyCode) || 0;
+        const charCode = Number(spec.charCode) || 0;
         const keyOpts = {
-            key: letter,
-            code,
+            key: spec.key,
+            code: spec.code || spec.key,
             keyCode,
             which: keyCode,
             charCode: type === 'keypress' ? charCode : 0,
@@ -957,52 +1296,38 @@
         });
     }
 
-    function dispatchHeldKeyEvent(type, keySpec, repeat = false) {
-        const keyOpts = {
-            key: keySpec.key,
-            code: keySpec.code,
-            keyCode: keySpec.keyCode,
-            which: keySpec.keyCode,
-            charCode: 0,
-            repeat,
-            bubbles: true,
-            cancelable: true,
-            composed: true,
-            view: window
-        };
-
-        getKeyTargets().forEach((target) => {
-            try {
-                target.dispatchEvent(new KeyboardEvent(type, keyOpts));
-            } catch {
-                // ignore
-            }
-        });
+    function dispatchSingleSpec(spec) {
+        if (!spec || !spec.key) return;
+        focusGameSurface();
+        dispatchKeySpec('keydown', spec, false);
+        if (Number(spec.charCode) > 0) {
+            dispatchKeySpec('keypress', spec, false);
+        }
+        dispatchKeySpec('keyup', spec, false);
     }
 
-    function startHoldingX() {
-        if (xHoldTimer) {
-            clearInterval(xHoldTimer);
-            xHoldTimer = null;
+    function startHoldingSpec(spec, getActiveFlag, setTimer, setDownSpec) {
+        if (!spec || !spec.key) return;
+        setDownSpec(spec);
+        dispatchKeySpec('keydown', spec, false);
+        if (Number(spec.charCode) > 0) {
+            dispatchKeySpec('keypress', spec, false);
         }
-        xIsDown = true;
-        dispatchLetterKey('keydown', 'x', 'KeyX', 88, 120, false);
-        dispatchLetterKey('keypress', 'x', 'KeyX', 88, 120, false);
-
-        xHoldTimer = setInterval(() => {
-            if (!autoMtRunning) return;
-            dispatchLetterKey('keydown', 'x', 'KeyX', 88, 120, true);
+        const intervalId = setInterval(() => {
+            if (!getActiveFlag()) return;
+            dispatchKeySpec('keydown', spec, true);
         }, HOLD_X_PULSE_MS);
+        setTimer(intervalId);
     }
 
-    function stopHoldingX() {
-        if (xHoldTimer) {
-            clearInterval(xHoldTimer);
-            xHoldTimer = null;
+    function stopHoldingSpec(timerIdRef, clearTimerFn, downSpec, clearDownFn) {
+        if (timerIdRef) {
+            clearInterval(timerIdRef);
+            clearTimerFn();
         }
-        if (xIsDown) {
-            xIsDown = false;
-            dispatchLetterKey('keyup', 'x', 'KeyX', 88, 0, false);
+        if (downSpec) {
+            clearDownFn();
+            dispatchKeySpec('keyup', downSpec, false);
         }
     }
 
@@ -1013,9 +1338,15 @@
         }
         setBadgeState(autoMtUi.badge, autoMtRunning);
         if (autoMtRunning) {
-            startHoldingX();
+            stopHoldingSpec(xHoldTimer, () => { xHoldTimer = null; }, activeMtSpec, () => { activeMtSpec = null; });
+            startHoldingSpec(
+                cfg.actions.mtKey,
+                () => autoMtRunning,
+                (id) => { xHoldTimer = id; },
+                (sp) => { activeMtSpec = sp; }
+            );
         } else {
-            stopHoldingX();
+            stopHoldingSpec(xHoldTimer, () => { xHoldTimer = null; }, activeMtSpec, () => { activeMtSpec = null; });
         }
         syncHeaderDot();
     }
@@ -1029,32 +1360,6 @@
         toggleAutoMtF1();
     });
 
-    function startHoldingC() {
-        if (cHoldTimer) {
-            clearInterval(cHoldTimer);
-            cHoldTimer = null;
-        }
-        cIsDown = true;
-        dispatchLetterKey('keydown', 'c', 'KeyC', 67, 99, false);
-        dispatchLetterKey('keypress', 'c', 'KeyC', 67, 99, false);
-
-        cHoldTimer = setInterval(() => {
-            if (!autoStRunning) return;
-            dispatchLetterKey('keydown', 'c', 'KeyC', 67, 99, true);
-        }, HOLD_C_PULSE_MS);
-    }
-
-    function stopHoldingC() {
-        if (cHoldTimer) {
-            clearInterval(cHoldTimer);
-            cHoldTimer = null;
-        }
-        if (cIsDown) {
-            cIsDown = false;
-            dispatchLetterKey('keyup', 'c', 'KeyC', 67, 0, false);
-        }
-    }
-
     function setAutoSt(running, disablePeer = true) {
         autoStRunning = Boolean(running);
         if (autoStRunning && disablePeer && autoMtRunning) {
@@ -1062,9 +1367,15 @@
         }
         setBadgeState(autoStUi.badge, autoStRunning);
         if (autoStRunning) {
-            startHoldingC();
+            stopHoldingSpec(cHoldTimer, () => { cHoldTimer = null; }, activeStSpec, () => { activeStSpec = null; });
+            startHoldingSpec(
+                cfg.actions.stKey,
+                () => autoStRunning,
+                (id) => { cHoldTimer = id; },
+                (sp) => { activeStSpec = sp; }
+            );
         } else {
-            stopHoldingC();
+            stopHoldingSpec(cHoldTimer, () => { cHoldTimer = null; }, activeStSpec, () => { activeStSpec = null; });
         }
         syncHeaderDot();
     }
@@ -1103,17 +1414,18 @@
         setBadgeState(autoBuffUi.badge, true, 'Running');
         syncHeaderDot();
 
-        dispatchSingleKey('a', 'KeyA', 65, 97);
+        const stepDelayMs = Math.max(100, Math.round((Number(cfg.buffStepDelaySec) || 3.5) * 1000));
+        dispatchSingleSpec(cfg.actions.buffKey1);
 
         buffStepTimerA = setTimeout(() => {
             buffStepTimerA = null;
-            dispatchSingleKey('s', 'KeyS', 83, 115);
+            dispatchSingleSpec(cfg.actions.buffKey2);
 
             buffStepTimerS = setTimeout(() => {
                 buffStepTimerS = null;
                 setAutoBuffReady();
-            }, BUFF_STEP_DELAY_MS);
-        }, BUFF_STEP_DELAY_MS);
+            }, stepDelayMs);
+        }, stepDelayMs);
     }
 
     autoBuffUi.row.addEventListener('click', (e) => {
@@ -1135,7 +1447,7 @@
     function startAutoMaPot() {
         stopAutoMaPot();
         autoMaPotRunning = true;
-        dispatchSingleKey('PageDown', 'PageDown', 34, 0);
+        dispatchSingleSpec(cfg.actions.maPotKey);
         maPotRemainingSec = MA_POT_INTERVAL_SEC;
         setBadgeState(autoMaPotUi.badge, true, formatMMSS(maPotRemainingSec));
         syncHeaderDot();
@@ -1144,7 +1456,7 @@
             if (!autoMaPotRunning) return;
             maPotRemainingSec--;
             if (maPotRemainingSec <= 0) {
-                dispatchSingleKey('PageDown', 'PageDown', 34, 0);
+                dispatchSingleSpec(cfg.actions.maPotKey);
                 maPotRemainingSec = MA_POT_INTERVAL_SEC;
             }
             setBadgeState(autoMaPotUi.badge, true, formatMMSS(maPotRemainingSec));
@@ -1200,23 +1512,23 @@
             fishingSecondYTimer = null;
         }
 
-        // 1. Wait 5s -> press '.'
+        // 1. Wait 5s -> press configurable dot key (default '.')
         fishingDotTimer = setTimeout(() => {
             fishingDotTimer = null;
             if (!autoFishingRunning) return;
-            dispatchSingleKey('.', 'Period', 190, 46);
+            dispatchSingleSpec(cfg.actions.fishDotKey);
 
-            // 2. Wait 2s -> press 'y'
+            // 2. Wait 2s -> press configurable Y key (default 'y')
             fishingFirstYTimer = setTimeout(() => {
                 fishingFirstYTimer = null;
                 if (!autoFishingRunning) return;
-                dispatchSingleKey('y', 'KeyY', 89, 121);
+                dispatchSingleSpec(cfg.actions.fishYKey);
 
-                // 3. Wait 5s -> press 'y' again
+                // 3. Wait 5s -> press Y key again
                 fishingSecondYTimer = setTimeout(() => {
                     fishingSecondYTimer = null;
                     if (!autoFishingRunning) return;
-                    dispatchSingleKey('y', 'KeyY', 89, 121);
+                    dispatchSingleSpec(cfg.actions.fishYKey);
                 }, FISHING_WAIT_SECOND_Y_MS);
             }, FISHING_WAIT_FIRST_Y_MS);
         }, FISHING_WAIT_DOT_MS);
@@ -1263,9 +1575,6 @@
         toggleAutoFishingF5();
     });
 
-    const PAGE_UP_KEY = { key: 'PageUp', code: 'PageUp', keyCode: 33 };
-    const INSERT_KEY = { key: 'Insert', code: 'Insert', keyCode: 45 };
-
     function stopHoldingEchoKey() {
         if (echoHoldPulseTimer) {
             clearInterval(echoHoldPulseTimer);
@@ -1274,7 +1583,7 @@
         if (activeHeldEchoKey) {
             const releasedKey = activeHeldEchoKey;
             activeHeldEchoKey = null;
-            dispatchHeldKeyEvent('keyup', releasedKey, false);
+            dispatchKeySpec('keyup', releasedKey, false);
         }
     }
 
@@ -1319,14 +1628,14 @@
 
     function holdKeyWithCountdown(keySpec, prefixLabel, durationSec, onDone) {
         stopHoldingEchoKey();
-        if (!buffEchoEnabled) return;
+        if (!buffEchoEnabled || !keySpec || !keySpec.key) return;
 
         activeHeldEchoKey = keySpec;
-        dispatchHeldKeyEvent('keydown', keySpec, false);
+        dispatchKeySpec('keydown', keySpec, false);
 
         echoHoldPulseTimer = setInterval(() => {
             if (!buffEchoEnabled || activeHeldEchoKey !== keySpec) return;
-            dispatchHeldKeyEvent('keydown', keySpec, true);
+            dispatchKeySpec('keydown', keySpec, true);
         }, ECHO_HOLD_PULSE_MS);
 
         runCountdownPhase(
@@ -1369,16 +1678,19 @@
         if (!buffEchoEnabled) return;
         clearEchoTimers();
 
+        const k1 = cfg.actions.echoKey1;
+        const k2 = cfg.actions.echoKey2;
+
         runCountdownPhase(
             ECHO_INITIAL_WAIT_SEC,
             (secLeft) => `Wait ${secLeft}s`,
             () => {
-                holdKeyWithCountdown(PAGE_UP_KEY, 'PgUp', ECHO_HOLD_DURATION_SEC, () => {
+                holdKeyWithCountdown(k1, formatKeyLabel(k1), ECHO_HOLD_DURATION_SEC, () => {
                     runCountdownPhase(
                         ECHO_BETWEEN_KEYS_WAIT_SEC,
                         (secLeft) => `Wait ${secLeft}s`,
                         () => {
-                            holdKeyWithCountdown(INSERT_KEY, 'Ins', ECHO_HOLD_DURATION_SEC, () => {
+                            holdKeyWithCountdown(k2, formatKeyLabel(k2), ECHO_HOLD_DURATION_SEC, () => {
                                 startEchoCooldownTimer();
                             });
                         }
@@ -1593,11 +1905,14 @@
         }
     }
 
-    function triggerTradeAndFishing(enemyCountVal) {
+    function triggerTradeAndFishing(enemyCountVal, shouldCollapseUi = false) {
         if (enemyCountVal <= 0) return;
         clickCenterOfBoxOnce(clickBox);
         if (!autoFishingRunning) {
             startAutoFishing();
+        }
+        if (shouldCollapseUi) {
+            setMainCollapsed(true);
         }
     }
 
@@ -1624,7 +1939,7 @@
                     pollInitialized = true;
                     lastTriggerId = id;
                     if (id > 0 && eCount > 0) {
-                        triggerTradeAndFishing(eCount);
+                        triggerTradeAndFishing(eCount, true);
                     }
                     updateRelayBadge();
                     return;
@@ -1633,7 +1948,7 @@
                 if (id > lastTriggerId) {
                     lastTriggerId = id;
                     if (eCount > 0) {
-                        triggerTradeAndFishing(eCount);
+                        triggerTradeAndFishing(eCount, true);
                     }
                 } else if (id === 0 && eCount === 0) {
                     lastTriggerId = 0;
@@ -1860,7 +2175,7 @@
         if (soloBotEnabled && enemyCount > 0 && !triggeredForEvent) {
             triggeredForEvent = true;
 
-            triggerTradeAndFishing(enemyCount);
+            triggerTradeAndFishing(enemyCount, false);
             sendRelayTrigger(enemyCount);
 
             setAutoMt(false, false);
@@ -1870,23 +2185,51 @@
         }
     }
 
+    function matchesBinding(e, spec) {
+        if (!spec || !spec.key) return false;
+        if (spec.code && e.code && e.code === spec.code) return true;
+        return e.key.toLowerCase() === spec.key.toLowerCase();
+    }
+
     window.addEventListener('keydown', (e) => {
-        if (e.key === 'F1' || e.code === 'F1') {
+        if (listeningBinding) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.key === 'Escape') {
+                listeningBinding = null;
+                refreshConfigLabels();
+                return;
+            }
+            const captured = specFromKeyboardEvent(e);
+            if (captured.key) {
+                cfg[listeningBinding.group][listeningBinding.field] = captured;
+                saveConfig(cfg);
+            }
+            listeningBinding = null;
+            refreshConfigLabels();
+            return;
+        }
+
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+            return;
+        }
+
+        if (matchesBinding(e, cfg.hotkeys.f1)) {
             e.preventDefault();
             toggleAutoMtF1();
-        } else if (e.key === 'F2' || e.code === 'F2') {
+        } else if (matchesBinding(e, cfg.hotkeys.f2)) {
             e.preventDefault();
             toggleAutoStF2();
-        } else if (e.key === 'F3' || e.code === 'F3') {
+        } else if (matchesBinding(e, cfg.hotkeys.f3)) {
             e.preventDefault();
             triggerAutoBuffF3();
-        } else if (e.key === 'F4' || e.code === 'F4') {
+        } else if (matchesBinding(e, cfg.hotkeys.f4)) {
             e.preventDefault();
             toggleAutoMaPotF4();
-        } else if (e.key === 'F5' || e.code === 'F5') {
+        } else if (matchesBinding(e, cfg.hotkeys.f5)) {
             e.preventDefault();
             toggleAutoFishingF5();
-        } else if (e.key === 'F6' || e.code === 'F6') {
+        } else if (matchesBinding(e, cfg.hotkeys.f6)) {
             e.preventDefault();
             toggleSoloBotF6();
         }
