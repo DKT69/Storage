@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroHelper Sync v1.1
+// @name         KuroHelper Sync v1.2
 // @namespace    https://play.playkuro.com/
-// @version      1.1
+// @version      1.2
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -16,7 +16,9 @@
 
     const RELAY_BASE_URL = 'http://127.0.0.1:8765';
     const POLL_INTERVAL_MS = 250;
-    const WAIT_BEFORE_DOT_SEC = 5;
+    const WAIT_BEFORE_DOT_MS = 5000;   // 5s before pressing '.'
+    const WAIT_BEFORE_Y_MS = 2000;     // 2s after '.' before pressing 'y'
+    const FISHING_COOLDOWN_SEC = 5 * 60; // 5:00 repeat cooldown
 
     const DEFAULT_TRADE_BOX = { x: 320, y: 320, w: 68, h: 30 };
 
@@ -60,23 +62,41 @@
         }
     }
 
+    function formatMMSS(totalSeconds) {
+        const safe = Math.max(0, Math.floor(totalSeconds));
+        const mins = Math.floor(safe / 60);
+        const secs = safe % 60;
+        return `${mins}:${String(secs).padStart(2, '0')}`;
+    }
+
     let tradeBox = loadTradeBox();
     let syncEnabled = loadSyncEnabled();
+    let hudCollapsed = false;
+
     let relayConnected = false;
+    let consecutivePollErrors = 0;
     let pollInitialized = false;
     let lastTriggerId = 0;
     let syncedEnemyCount = 0;
     let pollTimer = null;
+
     let sequenceBusy = false;
     let dotCountdownTimer = null;
 
-    // --- Compact 2026 Slate Glass + Aurora Mini HUD (Width: 174px) ---
+    // Auto Fishing Mode state (wait 5s -> '.' -> wait 2s -> 'y' -> repeat every 5:00)
+    let autoFishingEnabled = false;
+    let fishingRemainingSec = FISHING_COOLDOWN_SEC;
+    let fishingCycleTimer = null;
+    let fishingDotStepTimer = null;
+    let fishingYStepTimer = null;
+
+    // --- Compact 2026 Slate Glass + Aurora Mini HUD (Width: 178px) ---
     const hud = document.createElement('div');
     hud.style.cssText = [
         'position:fixed',
         'top:160px',
         'left:220px',
-        'width:174px',
+        'width:178px',
         'z-index:2147483647',
         'background:linear-gradient(180deg,rgba(19,25,38,0.93) 0%,rgba(11,15,24,0.96) 100%)',
         'backdrop-filter:blur(10px)',
@@ -114,7 +134,7 @@
     dot.style.cssText = 'width:6px;height:6px;border-radius:50%;background:#f43f5e;box-shadow:0 0 7px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroHelper Sync v1.1';
+    titleLabel.textContent = 'KuroHelper Sync v1.2';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -123,12 +143,40 @@
 
     titleWrap.appendChild(dot);
     titleWrap.appendChild(titleLabel);
+
+    const collapseBtn = document.createElement('button');
+    collapseBtn.textContent = '−';
+    collapseBtn.title = 'Collapse / Expand';
+    collapseBtn.style.cssText = [
+        'cursor:pointer',
+        'width:17px',
+        'height:15px',
+        'border-radius:4px',
+        'border:1px solid rgba(148,163,184,0.28)',
+        'background:rgba(30,41,59,0.75)',
+        'color:#e2e8f0',
+        'font:bold 10.5px/1 monospace',
+        'padding:0'
+    ].join(';');
+
     headerRow.appendChild(titleWrap);
+    headerRow.appendChild(collapseBtn);
     hud.appendChild(headerRow);
 
     const bodyWrap = document.createElement('div');
     bodyWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;padding:5px;box-sizing:border-box;';
     hud.appendChild(bodyWrap);
+
+    function setHudCollapsed(collapsed) {
+        hudCollapsed = Boolean(collapsed);
+        bodyWrap.style.display = hudCollapsed ? 'none' : 'flex';
+        collapseBtn.textContent = hudCollapsed ? '+' : '−';
+    }
+
+    collapseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setHudCollapsed(!hudCollapsed);
+    });
 
     const syncRow = document.createElement('div');
     syncRow.style.cssText = [
@@ -163,7 +211,6 @@
     syncRow.appendChild(statusBadge);
     bodyWrap.appendChild(syncRow);
 
-    // Synced Enemy Count Row
     const enemyRow = document.createElement('div');
     enemyRow.style.cssText = [
         'display:flex',
@@ -196,7 +243,6 @@
     enemyRow.appendChild(enemyValue);
     bodyWrap.appendChild(enemyRow);
 
-    // Debug Trace Line
     const debugLine = document.createElement('div');
     debugLine.textContent = 'id:#0 | idle';
     debugLine.style.cssText = [
@@ -228,8 +274,45 @@
     ].join(';');
     bodyWrap.appendChild(tradeBtn);
 
+    // Auto Fishing Mode Row Below Trade Box
+    const fishingRow = document.createElement('div');
+    fishingRow.style.cssText = [
+        'cursor:pointer',
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'gap:4px',
+        'background:rgba(30,41,59,0.5)',
+        'border:1px solid rgba(148,163,184,0.15)',
+        'border-radius:6px',
+        'padding:3.5px 6px'
+    ].join(';');
+
+    const fishingLabel = document.createElement('span');
+    fishingLabel.textContent = 'Auto Fishing Mode';
+    fishingLabel.style.cssText = 'font-weight:600;color:#e2e8f0;white-space:nowrap;';
+
+    const fishingBadge = document.createElement('span');
+    fishingBadge.textContent = 'Disabled';
+    fishingBadge.style.cssText = [
+        'flex-shrink:0',
+        'font-size:9px',
+        'font-weight:700',
+        'font-family:monospace',
+        'padding:1.5px 5px',
+        'border-radius:999px',
+        'background:rgba(100,116,139,0.2)',
+        'color:#94a3b8',
+        'border:1px solid rgba(148,163,184,0.25)'
+    ].join(';');
+
+    fishingRow.appendChild(fishingLabel);
+    fishingRow.appendChild(fishingBadge);
+    bodyWrap.appendChild(fishingRow);
+
     document.body.appendChild(hud);
 
+    // --- Draggable & Resizable Trade Box Overlay ---
     const tradeOverlay = document.createElement('div');
     tradeOverlay.style.cssText = [
         'position:fixed',
@@ -271,9 +354,12 @@
 
     hud.addEventListener('mousedown', (e) => {
         if (
+            e.target === collapseBtn ||
             e.target === tradeBtn ||
             e.target === syncRow ||
             syncRow.contains(e.target) ||
+            e.target === fishingRow ||
+            fishingRow.contains(e.target) ||
             e.target === enemyRow ||
             enemyRow.contains(e.target) ||
             e.target === debugLine
@@ -357,7 +443,7 @@
     }
 
     function updateStatusUI(overrideText = null) {
-        const active = syncEnabled || sequenceBusy;
+        const active = syncEnabled || sequenceBusy || autoFishingEnabled;
         dot.style.background = active ? '#34d399' : '#f43f5e';
         dot.style.boxShadow = active
             ? '0 0 7px rgba(52,211,153,0.7)'
@@ -381,12 +467,31 @@
             statusBadge.style.color = '#34d399';
             statusBadge.style.background = 'rgba(16,185,129,0.16)';
             statusBadge.style.borderColor = 'rgba(52,211,153,0.36)';
-        } else {
+        } else if (consecutivePollErrors >= 2) {
             statusBadge.textContent = 'Offline';
             statusBadge.style.color = '#fbbf24';
             statusBadge.style.background = 'rgba(251,191,36,0.16)';
             statusBadge.style.borderColor = 'rgba(251,191,36,0.38)';
+        } else {
+            statusBadge.textContent = 'Reconnecting';
+            statusBadge.style.color = '#38bdf8';
+            statusBadge.style.background = 'rgba(56,189,248,0.16)';
+            statusBadge.style.borderColor = 'rgba(56,189,248,0.38)';
         }
+    }
+
+    function updateFishingBadge(textOverride = null) {
+        if (!autoFishingEnabled) {
+            fishingBadge.textContent = 'Disabled';
+            fishingBadge.style.color = '#94a3b8';
+            fishingBadge.style.background = 'rgba(100,116,139,0.2)';
+            fishingBadge.style.borderColor = 'rgba(148,163,184,0.25)';
+            return;
+        }
+        fishingBadge.textContent = textOverride !== null ? textOverride : formatMMSS(fishingRemainingSec);
+        fishingBadge.style.color = '#34d399';
+        fishingBadge.style.background = 'rgba(16,185,129,0.16)';
+        fishingBadge.style.borderColor = 'rgba(52,211,153,0.36)';
     }
 
     function getKeyTargets() {
@@ -408,12 +513,12 @@
         return targets;
     }
 
-    function pressDotOnce() {
+    function dispatchSingleKey(key, code, keyCode, charCode = 0) {
         const base = {
-            key: '.',
-            code: 'Period',
-            keyCode: 190,
-            which: 190,
+            key,
+            code,
+            keyCode,
+            which: keyCode,
             repeat: false,
             bubbles: true,
             cancelable: true,
@@ -424,12 +529,22 @@
         getKeyTargets().forEach((target) => {
             try {
                 target.dispatchEvent(new KeyboardEvent('keydown', { ...base, charCode: 0 }));
-                target.dispatchEvent(new KeyboardEvent('keypress', { ...base, charCode: 46 }));
+                if (charCode > 0) {
+                    target.dispatchEvent(new KeyboardEvent('keypress', { ...base, charCode }));
+                }
                 target.dispatchEvent(new KeyboardEvent('keyup', { ...base, charCode: 0 }));
             } catch {
                 // ignore
             }
         });
+    }
+
+    function pressDotOnce() {
+        dispatchSingleKey('.', 'Period', 190, 46);
+    }
+
+    function pressYOnce() {
+        dispatchSingleKey('y', 'KeyY', 89, 121);
     }
 
     function clickTradeBoxOnce() {
@@ -467,6 +582,89 @@
         }
     }
 
+    // --- Auto Fishing Mode (wait 5s -> '.' -> wait 2s -> 'y' -> repeat with 5:00 cooldown) ---
+    function clearFishingTimers() {
+        if (fishingCycleTimer) {
+            clearInterval(fishingCycleTimer);
+            fishingCycleTimer = null;
+        }
+        if (fishingDotStepTimer) {
+            clearTimeout(fishingDotStepTimer);
+            fishingDotStepTimer = null;
+        }
+        if (fishingYStepTimer) {
+            clearTimeout(fishingYStepTimer);
+            fishingYStepTimer = null;
+        }
+    }
+
+    function runFishingActionSteps() {
+        if (!autoFishingEnabled) return;
+
+        if (fishingDotStepTimer) {
+            clearTimeout(fishingDotStepTimer);
+            fishingDotStepTimer = null;
+        }
+        if (fishingYStepTimer) {
+            clearTimeout(fishingYStepTimer);
+            fishingYStepTimer = null;
+        }
+
+        // Wait 5s -> press '.' -> wait 2s -> press 'y'
+        fishingDotStepTimer = setTimeout(() => {
+            fishingDotStepTimer = null;
+            if (!autoFishingEnabled) return;
+            pressDotOnce();
+
+            fishingYStepTimer = setTimeout(() => {
+                fishingYStepTimer = null;
+                if (!autoFishingEnabled) return;
+                pressYOnce();
+            }, WAIT_BEFORE_Y_MS);
+        }, WAIT_BEFORE_DOT_MS);
+    }
+
+    function startAutoFishingMode() {
+        clearFishingTimers();
+        autoFishingEnabled = true;
+        fishingRemainingSec = FISHING_COOLDOWN_SEC;
+        updateFishingBadge(formatMMSS(fishingRemainingSec));
+        updateStatusUI(sequenceBusy ? undefined : null);
+
+        runFishingActionSteps();
+
+        fishingCycleTimer = setInterval(() => {
+            if (!autoFishingEnabled) return;
+            fishingRemainingSec--;
+            if (fishingRemainingSec <= 0) {
+                fishingRemainingSec = FISHING_COOLDOWN_SEC;
+                runFishingActionSteps();
+            }
+            updateFishingBadge(formatMMSS(fishingRemainingSec));
+        }, 1000);
+    }
+
+    function stopAutoFishingMode() {
+        autoFishingEnabled = false;
+        clearFishingTimers();
+        fishingRemainingSec = FISHING_COOLDOWN_SEC;
+        updateFishingBadge(null);
+        updateStatusUI(sequenceBusy ? undefined : null);
+    }
+
+    function toggleAutoFishingMode() {
+        if (autoFishingEnabled) {
+            stopAutoFishingMode();
+        } else {
+            startAutoFishingMode();
+        }
+    }
+
+    fishingRow.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleAutoFishingMode();
+    });
+
     function runSyncedTradeSequence(enemyCountVal) {
         if (sequenceBusy) return;
         sequenceBusy = true;
@@ -476,10 +674,15 @@
             dotCountdownTimer = null;
         }
 
+        // Trigger Auto Fishing Mode automatically when enemy count > 0 (1, 2, 3, 4+)
+        if (enemyCountVal > 0 && !autoFishingEnabled) {
+            startAutoFishingMode();
+        }
+
         clickTradeBoxOnce();
         setDebugText(`clicked E:${enemyCountVal}`);
 
-        let left = WAIT_BEFORE_DOT_SEC;
+        let left = Math.max(1, Math.round(WAIT_BEFORE_DOT_MS / 1000));
         updateStatusUI(`${left}s`);
 
         dotCountdownTimer = setInterval(() => {
@@ -501,7 +704,8 @@
         if (!syncEnabled) return;
 
         const handlePayload = (text) => {
-            const wasConnected = relayConnected;
+            const reconnectedAfterDrop = consecutivePollErrors > 0;
+            consecutivePollErrors = 0;
             relayConnected = true;
 
             let data = {};
@@ -521,31 +725,33 @@
                 lastTriggerId = id;
                 if (id > 0 && eCount > 0) {
                     runSyncedTradeSequence(eCount);
-                } else {
+                } else if (!sequenceBusy) {
                     setDebugText(`poll ok E:${eCount}`);
                 }
                 if (!sequenceBusy) updateStatusUI();
                 return;
             }
 
-            if (!wasConnected && !sequenceBusy) {
+            if (reconnectedAfterDrop && !sequenceBusy) {
+                setDebugText(`reconnected E:${eCount}`);
                 updateStatusUI();
             }
 
             if (id > lastTriggerId) {
                 lastTriggerId = id;
                 runSyncedTradeSequence(eCount);
-            } else if (!sequenceBusy) {
+            } else if (!sequenceBusy && !reconnectedAfterDrop) {
                 setDebugText(`poll ok E:${eCount}`);
             }
         };
 
         const handleFail = (errDetail) => {
-            if (relayConnected || !pollInitialized) {
-                relayConnected = false;
-                if (!sequenceBusy) updateStatusUI();
+            consecutivePollErrors++;
+            relayConnected = false;
+            if (!sequenceBusy) {
+                updateStatusUI();
+                setDebugText(consecutivePollErrors >= 2 ? (errDetail || 'offline, retrying') : 'reconnecting...');
             }
-            setDebugText(errDetail || 'poll err');
         };
 
         if (typeof GM_xmlhttpRequest === 'function') {
@@ -560,8 +766,8 @@
                         handleFail(`http ${res.status}`);
                     }
                 },
-                onerror: () => handleFail('gm err'),
-                ontimeout: () => handleFail('timeout')
+                onerror: () => handleFail('retrying'),
+                ontimeout: () => handleFail('retrying')
             });
             return;
         }
@@ -569,7 +775,7 @@
         fetch(`${RELAY_BASE_URL}/poll`, { cache: 'no-store' })
             .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`http ${r.status}`))))
             .then(handlePayload)
-            .catch((e) => handleFail(e && e.message ? e.message : 'fetch err'));
+            .catch((e) => handleFail(e && e.message ? e.message : 'retrying'));
     }
 
     function setSyncEnabled(enabled) {
@@ -582,15 +788,17 @@
         }
         pollInitialized = false;
         relayConnected = false;
+        consecutivePollErrors = 0;
 
         if (syncEnabled) {
             setDebugText('connecting...');
+            updateStatusUI();
             pollRelay();
             pollTimer = setInterval(pollRelay, POLL_INTERVAL_MS);
         } else {
             setDebugText('paused');
+            updateStatusUI();
         }
-        updateStatusUI(sequenceBusy ? undefined : null);
     }
 
     syncRow.addEventListener('click', (e) => {
@@ -599,4 +807,5 @@
     });
 
     setSyncEnabled(syncEnabled);
+    updateFishingBadge(null);
 })();
