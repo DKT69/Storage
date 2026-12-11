@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v3.2
+// @name         KuroMS Helper v3.3
 // @namespace    https://play.playkuro.com/
-// @version      3.2
+// @version      3.3
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -13,10 +13,10 @@
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
-    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v32';
-    const CONFIG_STORAGE_KEY = 'kuroms_config_v32';
-    const ORDER_STORAGE_KEY = 'kuroms_f1_f5_order_v32';
-    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v32';
+    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v33';
+    const CONFIG_STORAGE_KEY = 'kuroms_config_v33';
+    const ORDER_STORAGE_KEY = 'kuroms_feature_order_v33';
+    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v33';
 
     const RELAY_BASE_URL = 'http://127.0.0.1:8765';
     const POLL_INTERVAL_MS = 250;
@@ -25,7 +25,7 @@
 
     const DEFAULT_MINIMAP_BOX = { x: 24, y: 155, w: 195, h: 52 };
     const DEFAULT_CLICK_BOX = { x: 300, y: 300, w: 70, h: 32 };
-    const DEFAULT_F1_F5_ORDER = ['f1', 'f2', 'f3', 'f4', 'f5'];
+    const DEFAULT_FEATURE_ORDER = ['f1', 'f2', 'f3', 'f4', 'f5', 'echo'];
 
     // Fine-tune vertical capture offset on top of v1.15 calculation (+ down, - up)
     const TOP_Y_OFFSET_PX = 0;
@@ -176,16 +176,16 @@
     function loadFeatureOrder() {
         try {
             const raw = localStorage.getItem(ORDER_STORAGE_KEY);
-            if (!raw) return [...DEFAULT_F1_F5_ORDER];
+            if (!raw) return [...DEFAULT_FEATURE_ORDER];
             const parsed = JSON.parse(raw);
-            if (!Array.isArray(parsed)) return [...DEFAULT_F1_F5_ORDER];
-            const valid = parsed.filter((id) => DEFAULT_F1_F5_ORDER.includes(id));
-            DEFAULT_F1_F5_ORDER.forEach((id) => {
+            if (!Array.isArray(parsed)) return [...DEFAULT_FEATURE_ORDER];
+            const valid = parsed.filter((id) => DEFAULT_FEATURE_ORDER.includes(id));
+            DEFAULT_FEATURE_ORDER.forEach((id) => {
                 if (!valid.includes(id)) valid.push(id);
             });
             return valid;
         } catch {
-            return [...DEFAULT_F1_F5_ORDER];
+            return [...DEFAULT_FEATURE_ORDER];
         }
     }
 
@@ -370,7 +370,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v3.2';
+    titleLabel.textContent = 'KuroMS Helper v3.3';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -457,15 +457,11 @@
 
     const autoMtUi = makeToggleRow('(F1) Auto MT', 'Disabled');
     const autoStUi = makeToggleRow('(F2) Auto ST', 'Disabled');
-    const autoBuffUi = makeToggleRow('(F3) Auto Skills Buff', 'Ready');
+    const autoBuffUi = makeToggleRow('(F3) All Skills Buff', 'Ready');
     const autoMaPotUi = makeToggleRow('(F4) Auto MA/ATK Pot', 'Disabled');
     const autoFishingUi = makeToggleRow('(F5) Auto Fishing', 'Disabled');
 
-    const f1ToF5Container = document.createElement('div');
-    f1ToF5Container.style.cssText = 'display:flex;flex-direction:column;gap:4px;position:relative;';
-    bodyWrap.appendChild(f1ToF5Container);
-
-    // Auto Echo Buff positioned directly below (F5) Auto Fishing, outside Advanced
+    // Auto Echo Buff row (reorderable with F1-F5)
     const echoRow = document.createElement('div');
     echoRow.style.cssText = [
         'cursor:pointer',
@@ -527,28 +523,32 @@
 
     echoRow.appendChild(echoLeft);
     echoRow.appendChild(echoBadge);
-    bodyWrap.appendChild(echoRow);
+
+    const featureContainer = document.createElement('div');
+    featureContainer.style.cssText = 'display:flex;flex-direction:column;gap:4px;position:relative;';
+    bodyWrap.appendChild(featureContainer);
 
     const featureRowMap = {
-        f1: autoMtUi,
-        f2: autoStUi,
-        f3: autoBuffUi,
-        f4: autoMaPotUi,
-        f5: autoFishingUi
+        f1: { row: autoMtUi.row },
+        f2: { row: autoStUi.row },
+        f3: { row: autoBuffUi.row },
+        f4: { row: autoMaPotUi.row },
+        f5: { row: autoFishingUi.row },
+        echo: { row: echoRow }
     };
 
-    function renderF1ToF5Rows() {
-        f1ToF5Container.innerHTML = '';
+    function renderFeatureRows() {
+        featureContainer.innerHTML = '';
         featureOrder.forEach((id) => {
             const item = featureRowMap[id];
             if (item) {
                 item.row.title = 'Drag to reorder, click to toggle';
-                f1ToF5Container.appendChild(item.row);
+                featureContainer.appendChild(item.row);
             }
         });
     }
 
-    renderF1ToF5Rows();
+    renderFeatureRows();
 
     let rowReorderDrag = null;
 
@@ -559,21 +559,23 @@
         });
     }
 
-    function attachF1ToF5DragHandlers(id, uiObj, onClickToggle) {
-        uiObj.row.addEventListener('mousedown', (e) => {
+    function attachFeatureDragHandlers(id, rowEl, onClickToggle, ignoreTargetFn = null) {
+        rowEl.addEventListener('mousedown', (e) => {
             if (e.button !== 0) return;
+            if (ignoreTargetFn && ignoreTargetFn(e.target)) return;
             e.stopPropagation();
             rowReorderDrag = {
                 id,
-                row: uiObj.row,
+                row: rowEl,
                 startX: e.clientX,
                 startY: e.clientY,
                 moved: false
             };
         });
 
-        uiObj.row.addEventListener('click', (e) => {
+        rowEl.addEventListener('click', (e) => {
             e.stopPropagation();
+            if (ignoreTargetFn && ignoreTargetFn(e.target)) return;
             if (rowReorderDrag && rowReorderDrag.moved) {
                 return;
             }
@@ -917,14 +919,14 @@
         input.step = String(step);
         input.value = String(getValue());
         input.style.cssText = [
-            'width:56px',
+            'width:58px',
             'padding:2px 4px',
             'border-radius:5px',
             'border:1px solid rgba(56,189,248,0.35)',
             'background:rgba(15,23,42,0.88)',
             'color:#f8fafc',
             'font:bold 9.5px monospace',
-            'text-align:right',
+            'text-align:center',
             'flex-shrink:0'
         ].join(';');
 
@@ -954,7 +956,7 @@
 
     addBindRow(configPanel, 'Toggle Auto MT', 'hotkeys', 'f1');
     addBindRow(configPanel, 'Toggle Auto ST', 'hotkeys', 'f2');
-    addBindRow(configPanel, 'Run Auto Skills Buff', 'hotkeys', 'f3');
+    addBindRow(configPanel, 'Run All Skills Buff', 'hotkeys', 'f3');
     addBindRow(configPanel, 'Toggle Auto MA/ATK Pot', 'hotkeys', 'f4');
     addBindRow(configPanel, 'Toggle Fishing', 'hotkeys', 'f5');
     addBindRow(configPanel, 'Toggle Solo Grind', 'hotkeys', 'f6');
@@ -1068,7 +1070,7 @@
     addBindRow(configPanel, 'Auto MA/ATK Pot Key', 'actions', 'maPotKey');
     const maPotCooldownRowObj = addNumberRow(
         configPanel,
-        'New MA/ATK Pot Cooldown (Min)',
+        'MA/ATK Pot CD (Min)',
         0.1,
         240,
         1,
@@ -1100,9 +1102,9 @@
         e.stopPropagation();
         cfg = getDefaultConfig();
         saveConfig(cfg);
-        featureOrder = [...DEFAULT_F1_F5_ORDER];
+        featureOrder = [...DEFAULT_FEATURE_ORDER];
         saveFeatureOrder(featureOrder);
-        renderF1ToF5Rows();
+        renderFeatureRows();
         listeningBinding = null;
         delay1To2RowObj.input.value = String(cfg.buffDelay1To2Sec);
         delay2To3RowObj.input.value = String(cfg.buffDelay2To3Sec);
@@ -1136,7 +1138,7 @@
     function refreshConfigLabels() {
         autoMtUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f1)}) Auto MT`;
         autoStUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f2)}) Auto ST`;
-        autoBuffUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f3)}) Auto Skills Buff`;
+        autoBuffUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f3)}) All Skills Buff`;
         autoMaPotUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f4)}) Auto MA/ATK Pot`;
         autoFishingUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f5)}) Auto Fishing`;
         soloUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f6)}) Solo Grind`;
@@ -1703,7 +1705,7 @@
         setAutoMt(!autoMtRunning, true);
     }
 
-    attachF1ToF5DragHandlers('f1', autoMtUi, toggleAutoMtF1);
+    attachFeatureDragHandlers('f1', autoMtUi.row, toggleAutoMtF1);
 
     function setAutoSt(running, disablePeer = true) {
         autoStRunning = Boolean(running);
@@ -1729,7 +1731,7 @@
         setAutoSt(!autoStRunning, true);
     }
 
-    attachF1ToF5DragHandlers('f2', autoStUi, toggleAutoStF2);
+    attachFeatureDragHandlers('f2', autoStUi.row, toggleAutoStF2);
 
     function clearBuffTimers() {
         if (buffStepTimer1) {
@@ -1797,7 +1799,7 @@
         }, delay1Ms);
     }
 
-    attachF1ToF5DragHandlers('f3', autoBuffUi, triggerAutoBuffF3);
+    attachFeatureDragHandlers('f3', autoBuffUi.row, triggerAutoBuffF3);
 
     function stopAutoMaPot() {
         autoMaPotRunning = false;
@@ -1837,7 +1839,7 @@
         }
     }
 
-    attachF1ToF5DragHandlers('f4', autoMaPotUi, toggleAutoMaPotF4);
+    attachFeatureDragHandlers('f4', autoMaPotUi.row, toggleAutoMaPotF4);
 
     // --- (F5) Auto Fishing: wait 5s -> '.' -> wait 2s -> 'y' -> wait 5s -> 'y', repeat every 2:00 ---
     function clearFishingTimers() {
@@ -1930,7 +1932,7 @@
         }
     }
 
-    attachF1ToF5DragHandlers('f5', autoFishingUi, toggleAutoFishingF5);
+    attachFeatureDragHandlers('f5', autoFishingUi.row, toggleAutoFishingF5);
 
     function stopHoldingEchoKey() {
         if (echoHoldPulseTimer) {
@@ -2078,12 +2080,14 @@
         setBuffEchoEnabled(echoCheckbox.checked);
     });
 
-    echoRow.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (e.target !== echoCheckbox) {
+    attachFeatureDragHandlers(
+        'echo',
+        echoRow,
+        () => {
             setBuffEchoEnabled(!buffEchoEnabled);
-        }
-    });
+        },
+        (target) => target === echoCheckbox
+    );
 
     function createBoxOverlay(borderColor, fillColor) {
         const el = document.createElement('div');
@@ -2192,7 +2196,7 @@
 
                         if (nextOrder.join(',') !== featureOrder.join(',')) {
                             featureOrder = nextOrder;
-                            renderF1ToF5Rows();
+                            renderFeatureRows();
                         }
                         break;
                     }
