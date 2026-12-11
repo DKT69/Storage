@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v2.9
+// @name         KuroMS Helper v3.0
 // @namespace    https://play.playkuro.com/
-// @version      2.9
+// @version      3.0
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -13,9 +13,10 @@
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
-    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v29';
-    const CONFIG_STORAGE_KEY = 'kuroms_config_v29';
-    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v29';
+    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v30';
+    const CONFIG_STORAGE_KEY = 'kuroms_config_v30';
+    const ORDER_STORAGE_KEY = 'kuroms_f1_f5_order_v30';
+    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v30';
 
     const RELAY_BASE_URL = 'http://127.0.0.1:8765';
     const POLL_INTERVAL_MS = 250;
@@ -24,6 +25,7 @@
 
     const DEFAULT_MINIMAP_BOX = { x: 24, y: 155, w: 195, h: 52 };
     const DEFAULT_CLICK_BOX = { x: 300, y: 300, w: 70, h: 32 };
+    const DEFAULT_F1_F5_ORDER = ['f1', 'f2', 'f3', 'f4', 'f5'];
 
     // Fine-tune vertical capture offset on top of v1.15 calculation (+ down, - up)
     const TOP_Y_OFFSET_PX = 0;
@@ -138,6 +140,30 @@
         }
     }
 
+    function loadFeatureOrder() {
+        try {
+            const raw = localStorage.getItem(ORDER_STORAGE_KEY);
+            if (!raw) return [...DEFAULT_F1_F5_ORDER];
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return [...DEFAULT_F1_F5_ORDER];
+            const valid = parsed.filter((id) => DEFAULT_F1_F5_ORDER.includes(id));
+            DEFAULT_F1_F5_ORDER.forEach((id) => {
+                if (!valid.includes(id)) valid.push(id);
+            });
+            return valid;
+        } catch {
+            return [...DEFAULT_F1_F5_ORDER];
+        }
+    }
+
+    function saveFeatureOrder(order) {
+        try {
+            localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(order));
+        } catch {
+            // ignore
+        }
+    }
+
     function loadBox(key, fallback) {
         try {
             const raw = localStorage.getItem(key);
@@ -188,6 +214,7 @@
     }
 
     let cfg = loadConfig();
+    let featureOrder = loadFeatureOrder();
     let listeningBinding = null;
 
     let minimapBox = loadBox(MINIMAP_STORAGE_KEY, DEFAULT_MINIMAP_BOX);
@@ -294,7 +321,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v2.9';
+    titleLabel.textContent = 'KuroMS Helper v3.0';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -395,11 +422,61 @@
     const autoMaPotUi = makeToggleRow('(F4) Auto Pot Buff', 'Disabled');
     const autoFishingUi = makeToggleRow('(F5) Auto Fishing', 'Disabled');
 
-    bodyWrap.appendChild(autoMtUi.row);
-    bodyWrap.appendChild(autoStUi.row);
-    bodyWrap.appendChild(autoBuffUi.row);
-    bodyWrap.appendChild(autoMaPotUi.row);
-    bodyWrap.appendChild(autoFishingUi.row);
+    const f1ToF5Container = document.createElement('div');
+    f1ToF5Container.style.cssText = 'display:flex;flex-direction:column;gap:4px;position:relative;';
+    bodyWrap.appendChild(f1ToF5Container);
+
+    const featureRowMap = {
+        f1: autoMtUi,
+        f2: autoStUi,
+        f3: autoBuffUi,
+        f4: autoMaPotUi,
+        f5: autoFishingUi
+    };
+
+    function renderF1ToF5Rows() {
+        f1ToF5Container.innerHTML = '';
+        featureOrder.forEach((id) => {
+            const item = featureRowMap[id];
+            if (item) {
+                item.row.title = 'Drag to reorder, click to toggle';
+                f1ToF5Container.appendChild(item.row);
+            }
+        });
+    }
+
+    renderF1ToF5Rows();
+
+    let rowReorderDrag = null;
+
+    function clearRowDropHighlights() {
+        Object.values(featureRowMap).forEach((item) => {
+            item.row.style.borderTopColor = 'rgba(148,163,184,0.14)';
+            item.row.style.borderBottomColor = 'rgba(148,163,184,0.14)';
+        });
+    }
+
+    function attachF1ToF5DragHandlers(id, uiObj, onClickToggle) {
+        uiObj.row.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            e.stopPropagation();
+            rowReorderDrag = {
+                id,
+                row: uiObj.row,
+                startX: e.clientX,
+                startY: e.clientY,
+                moved: false
+            };
+        });
+
+        uiObj.row.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (rowReorderDrag && rowReorderDrag.moved) {
+                return;
+            }
+            onClickToggle();
+        });
+    }
 
     const advSection = document.createElement('div');
     advSection.style.cssText = [
@@ -859,6 +936,9 @@
         e.stopPropagation();
         cfg = getDefaultConfig();
         saveConfig(cfg);
+        featureOrder = [...DEFAULT_F1_F5_ORDER];
+        saveFeatureOrder(featureOrder);
+        renderF1ToF5Rows();
         listeningBinding = null;
         delayInput.value = String(cfg.buffStepDelaySec);
         refreshConfigLabels();
@@ -872,6 +952,7 @@
         applyDelayInput();
         listeningBinding = null;
         saveConfig(cfg);
+        saveFeatureOrder(featureOrder);
         refreshConfigLabels();
         const prevText = saveCfgBtn.textContent;
         saveCfgBtn.textContent = 'Saved!';
@@ -1454,10 +1535,7 @@
         setAutoMt(!autoMtRunning, true);
     }
 
-    autoMtUi.row.addEventListener('click', (e) => {
-        e.stopPropagation();
-        toggleAutoMtF1();
-    });
+    attachF1ToF5DragHandlers('f1', autoMtUi, toggleAutoMtF1);
 
     function setAutoSt(running, disablePeer = true) {
         autoStRunning = Boolean(running);
@@ -1483,10 +1561,7 @@
         setAutoSt(!autoStRunning, true);
     }
 
-    autoStUi.row.addEventListener('click', (e) => {
-        e.stopPropagation();
-        toggleAutoStF2();
-    });
+    attachF1ToF5DragHandlers('f2', autoStUi, toggleAutoStF2);
 
     function clearBuffTimers() {
         if (buffStepTimerA) {
@@ -1534,10 +1609,7 @@
         }, stepDelayMs);
     }
 
-    autoBuffUi.row.addEventListener('click', (e) => {
-        e.stopPropagation();
-        triggerAutoBuffF3();
-    });
+    attachF1ToF5DragHandlers('f3', autoBuffUi, triggerAutoBuffF3);
 
     function stopAutoMaPot() {
         autoMaPotRunning = false;
@@ -1577,10 +1649,7 @@
         }
     }
 
-    autoMaPotUi.row.addEventListener('click', (e) => {
-        e.stopPropagation();
-        toggleAutoMaPotF4();
-    });
+    attachF1ToF5DragHandlers('f4', autoMaPotUi, toggleAutoMaPotF4);
 
     // --- (F5) Auto Fishing: wait 5s -> '.' -> wait 2s -> 'y' -> wait 5s -> 'y', repeat every 2:00 ---
     function clearFishingTimers() {
@@ -1673,10 +1742,7 @@
         }
     }
 
-    autoFishingUi.row.addEventListener('click', (e) => {
-        e.stopPropagation();
-        toggleAutoFishingF5();
-    });
+    attachF1ToF5DragHandlers('f5', autoFishingUi, toggleAutoFishingF5);
 
     function stopHoldingEchoKey() {
         if (echoHoldPulseTimer) {
@@ -1911,6 +1977,42 @@
     });
 
     window.addEventListener('mousemove', (e) => {
+        if (rowReorderDrag) {
+            const dx = e.clientX - rowReorderDrag.startX;
+            const dy = e.clientY - rowReorderDrag.startY;
+            if (!rowReorderDrag.moved && Math.hypot(dx, dy) > 5) {
+                rowReorderDrag.moved = true;
+                rowReorderDrag.row.style.opacity = '0.72';
+                rowReorderDrag.row.style.boxShadow = '0 4px 12px rgba(2,6,23,0.65)';
+            }
+            if (rowReorderDrag.moved) {
+                clearRowDropHighlights();
+                const currentIdx = featureOrder.indexOf(rowReorderDrag.id);
+                for (let i = 0; i < featureOrder.length; i++) {
+                    if (i === currentIdx) continue;
+                    const targetId = featureOrder[i];
+                    const targetRow = featureRowMap[targetId].row;
+                    const rect = targetRow.getBoundingClientRect();
+                    if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                        const insertBefore = e.clientY < rect.top + rect.height / 2;
+                        targetRow.style[insertBefore ? 'borderTopColor' : 'borderBottomColor'] = '#38bdf8';
+
+                        const nextOrder = featureOrder.filter((x) => x !== rowReorderDrag.id);
+                        let targetPos = nextOrder.indexOf(targetId);
+                        if (!insertBefore) targetPos += 1;
+                        nextOrder.splice(targetPos, 0, rowReorderDrag.id);
+
+                        if (nextOrder.join(',') !== featureOrder.join(',')) {
+                            featureOrder = nextOrder;
+                            renderF1ToF5Rows();
+                        }
+                        break;
+                    }
+                }
+            }
+            return;
+        }
+
         if (hudDrag) {
             const maxX = Math.max(0, window.innerWidth - hud.offsetWidth);
             const maxY = Math.max(0, window.innerHeight - hud.offsetHeight);
@@ -1939,6 +2041,20 @@
     });
 
     window.addEventListener('mouseup', () => {
+        if (rowReorderDrag) {
+            rowReorderDrag.row.style.opacity = '1';
+            rowReorderDrag.row.style.boxShadow = 'none';
+            clearRowDropHighlights();
+            if (rowReorderDrag.moved) {
+                saveFeatureOrder(featureOrder);
+            }
+            const dragRef = rowReorderDrag;
+            rowReorderDrag = null;
+            if (dragRef.moved) {
+                setTimeout(() => {}, 0);
+            }
+        }
+
         hudDrag = null;
         if (!activeDrag) return;
         if (activeDrag.target === 'map') {
