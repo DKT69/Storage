@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v3.1
+// @name         KuroMS Helper v3.2
 // @namespace    https://play.playkuro.com/
-// @version      3.1
+// @version      3.2
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -13,10 +13,10 @@
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
-    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v31';
-    const CONFIG_STORAGE_KEY = 'kuroms_config_v31';
-    const ORDER_STORAGE_KEY = 'kuroms_f1_f5_order_v31';
-    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v31';
+    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v32';
+    const CONFIG_STORAGE_KEY = 'kuroms_config_v32';
+    const ORDER_STORAGE_KEY = 'kuroms_f1_f5_order_v32';
+    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v32';
 
     const RELAY_BASE_URL = 'http://127.0.0.1:8765';
     const POLL_INTERVAL_MS = 250;
@@ -33,7 +33,7 @@
     const SCAN_INTERVAL_MS = 120;
     const HOLD_X_PULSE_MS = 80;
     const HOLD_C_PULSE_MS = 80;
-    const MA_POT_INTERVAL_SEC = 5 * 60; // 5:00
+    const DEFAULT_MA_POT_COOLDOWN_MIN = 5;
 
     // (F5) Auto Fishing: wait 5s -> '.' -> wait 2s -> 'y' -> wait 5s -> 'y', repeat every 2:00
     const FISHING_WAIT_DOT_MS = 5000;
@@ -96,7 +96,7 @@
         return fallback;
     }
 
-    function sanitizeCooldownMin(val, fallback = DEFAULT_ECHO_COOLDOWN_MIN) {
+    function sanitizeCooldownMin(val, fallback) {
         const n = Number(val);
         if (Number.isFinite(n) && n >= 0.1 && n <= 240) {
             return Math.round(n * 100) / 100;
@@ -109,6 +109,7 @@
             buffDelay1To2Sec: 3.5,
             buffDelay2To3Sec: 3.5,
             buff3Enabled: false,
+            maPotCooldownMin: DEFAULT_MA_POT_COOLDOWN_MIN,
             timelapsCooldownMin: DEFAULT_ECHO_COOLDOWN_MIN,
             hotkeys: {
                 f1: makeKeySpec('F1', 'F1', 112, 0),
@@ -146,6 +147,7 @@
                 ),
                 buffDelay2To3Sec: sanitizeDelaySec(parsed.buffDelay2To3Sec, defs.buffDelay2To3Sec),
                 buff3Enabled: Boolean(parsed.buff3Enabled),
+                maPotCooldownMin: sanitizeCooldownMin(parsed.maPotCooldownMin, defs.maPotCooldownMin),
                 timelapsCooldownMin: sanitizeCooldownMin(parsed.timelapsCooldownMin, defs.timelapsCooldownMin),
                 hotkeys: { ...defs.hotkeys, ...(parsed.hotkeys || {}) },
                 actions: { ...defs.actions, ...(parsed.actions || {}) }
@@ -155,12 +157,16 @@
         }
     }
 
-    function saveConfig(cfg) {
+    function saveConfig(c) {
         try {
-            localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(cfg));
+            localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(c));
         } catch {
             // ignore
         }
+    }
+
+    function getMaPotCooldownSec() {
+        return Math.max(1, Math.round(sanitizeCooldownMin(cfg.maPotCooldownMin, DEFAULT_MA_POT_COOLDOWN_MIN) * 60));
     }
 
     function getEchoCooldownSec() {
@@ -274,7 +280,7 @@
     let buffFinishTimer = null;
 
     let autoMaPotRunning = false;
-    let maPotRemainingSec = MA_POT_INTERVAL_SEC;
+    let maPotRemainingSec = getMaPotCooldownSec();
     let maPotTicker = null;
 
     // (F5) Auto Fishing state
@@ -303,6 +309,21 @@
     let canvas = null;
     let ctx = null;
     let timerId = null;
+
+    function styleCollapseBtn(btn) {
+        btn.style.cssText = [
+            'cursor:pointer',
+            'width:19px',
+            'height:17px',
+            'border-radius:5px',
+            'border:1px solid rgba(129,140,248,0.42)',
+            'background:rgba(129,140,248,0.2)',
+            'color:#c7d2fe',
+            'font:bold 11px/1 monospace',
+            'padding:0',
+            'transition:background 0.15s ease,border-color 0.15s ease,color 0.15s ease'
+        ].join(';');
+    }
 
     const hud = document.createElement('div');
     hud.style.cssText = [
@@ -349,7 +370,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v3.1';
+    titleLabel.textContent = 'KuroMS Helper v3.2';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -380,17 +401,7 @@
     const collapseBtn = document.createElement('button');
     collapseBtn.textContent = '+';
     collapseBtn.title = 'Minimize / Expand';
-    collapseBtn.style.cssText = [
-        'cursor:pointer',
-        'width:19px',
-        'height:17px',
-        'border-radius:5px',
-        'border:1px solid rgba(148,163,184,0.28)',
-        'background:rgba(30,41,59,0.75)',
-        'color:#e2e8f0',
-        'font:bold 11px/1 monospace',
-        'padding:0'
-    ].join(';');
+    styleCollapseBtn(collapseBtn);
 
     headerBtnsWrap.appendChild(settingsBtn);
     headerBtnsWrap.appendChild(collapseBtn);
@@ -447,12 +458,76 @@
     const autoMtUi = makeToggleRow('(F1) Auto MT', 'Disabled');
     const autoStUi = makeToggleRow('(F2) Auto ST', 'Disabled');
     const autoBuffUi = makeToggleRow('(F3) Auto Skills Buff', 'Ready');
-    const autoMaPotUi = makeToggleRow('(F4) Auto MA/ATK Pot Buff', 'Disabled');
+    const autoMaPotUi = makeToggleRow('(F4) Auto MA/ATK Pot', 'Disabled');
     const autoFishingUi = makeToggleRow('(F5) Auto Fishing', 'Disabled');
 
     const f1ToF5Container = document.createElement('div');
     f1ToF5Container.style.cssText = 'display:flex;flex-direction:column;gap:4px;position:relative;';
     bodyWrap.appendChild(f1ToF5Container);
+
+    // Auto Echo Buff positioned directly below (F5) Auto Fishing, outside Advanced
+    const echoRow = document.createElement('div');
+    echoRow.style.cssText = [
+        'cursor:pointer',
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'gap:6px',
+        'background:rgba(30,41,59,0.48)',
+        'border:1px solid rgba(148,163,184,0.14)',
+        'border-radius:7px',
+        'padding:4px 7px',
+        'transition:background 0.15s ease,border-color 0.15s ease,box-shadow 0.15s ease'
+    ].join(';');
+
+    const echoLeft = document.createElement('label');
+    echoLeft.style.cssText = [
+        'cursor:pointer',
+        'display:flex',
+        'align-items:center',
+        'gap:6px',
+        'font-weight:600',
+        'color:#e2e8f0',
+        'margin:0',
+        'min-width:0'
+    ].join(';');
+
+    const echoCheckbox = document.createElement('input');
+    echoCheckbox.type = 'checkbox';
+    echoCheckbox.style.cssText = [
+        'cursor:pointer',
+        'width:12px',
+        'height:12px',
+        'margin:0',
+        'flex-shrink:0',
+        'accent-color:#22d3ee'
+    ].join(';');
+
+    const echoLabelText = document.createElement('span');
+    echoLabelText.textContent = 'Auto Echo Buff';
+    echoLabelText.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+
+    echoLeft.appendChild(echoCheckbox);
+    echoLeft.appendChild(echoLabelText);
+
+    const echoBadge = document.createElement('span');
+    echoBadge.textContent = 'Disabled';
+    echoBadge.style.cssText = [
+        'flex-shrink:0',
+        'font-size:9.5px',
+        'font-weight:700',
+        'font-family:monospace',
+        'padding:1.5px 6px',
+        'border-radius:999px',
+        'background:rgba(100,116,139,0.2)',
+        'color:#94a3b8',
+        'border:1px solid rgba(148,163,184,0.25)',
+        'transition:all 0.15s ease'
+    ].join(';');
+
+    echoRow.appendChild(echoLeft);
+    echoRow.appendChild(echoBadge);
+    bodyWrap.appendChild(echoRow);
 
     const featureRowMap = {
         f1: autoMtUi,
@@ -539,17 +614,10 @@
     const advToggleBtn = document.createElement('button');
     advToggleBtn.textContent = '+';
     advToggleBtn.title = 'Toggle Advanced';
-    advToggleBtn.style.cssText = [
-        'cursor:pointer',
-        'width:18px',
-        'height:16px',
-        'border-radius:4px',
-        'border:1px solid rgba(148,163,184,0.26)',
-        'background:rgba(30,41,59,0.8)',
-        'color:#e2e8f0',
-        'font:bold 10.5px/1 monospace',
-        'padding:0'
-    ].join(';');
+    styleCollapseBtn(advToggleBtn);
+    advToggleBtn.style.width = '18px';
+    advToggleBtn.style.height = '16px';
+    advToggleBtn.style.font = 'bold 10.5px/1 monospace';
 
     advHeader.appendChild(advTitle);
     advHeader.appendChild(advToggleBtn);
@@ -564,71 +632,7 @@
     soloUi.row.style.borderRadius = '6px';
     advBody.appendChild(soloUi.row);
 
-    // Auto Echo Buff above Relay Sync
-    const echoRow = document.createElement('div');
-    echoRow.style.cssText = [
-        'cursor:pointer',
-        'display:flex',
-        'align-items:center',
-        'justify-content:space-between',
-        'gap:6px',
-        'background:rgba(30,41,59,0.48)',
-        'border:1px solid rgba(148,163,184,0.14)',
-        'border-radius:6px',
-        'padding:3.5px 6px',
-        'transition:background 0.15s ease,border-color 0.15s ease,box-shadow 0.15s ease'
-    ].join(';');
-
-    const echoLeft = document.createElement('label');
-    echoLeft.style.cssText = [
-        'cursor:pointer',
-        'display:flex',
-        'align-items:center',
-        'gap:6px',
-        'font-weight:600',
-        'color:#e2e8f0',
-        'margin:0',
-        'min-width:0'
-    ].join(';');
-
-    const echoCheckbox = document.createElement('input');
-    echoCheckbox.type = 'checkbox';
-    echoCheckbox.style.cssText = [
-        'cursor:pointer',
-        'width:12px',
-        'height:12px',
-        'margin:0',
-        'flex-shrink:0',
-        'accent-color:#22d3ee'
-    ].join(';');
-
-    const echoLabelText = document.createElement('span');
-    echoLabelText.textContent = 'Auto Echo Buff';
-    echoLabelText.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
-
-    echoLeft.appendChild(echoCheckbox);
-    echoLeft.appendChild(echoLabelText);
-
-    const echoBadge = document.createElement('span');
-    echoBadge.textContent = 'Disabled';
-    echoBadge.style.cssText = [
-        'flex-shrink:0',
-        'font-size:9.5px',
-        'font-weight:700',
-        'font-family:monospace',
-        'padding:1.5px 6px',
-        'border-radius:999px',
-        'background:rgba(100,116,139,0.2)',
-        'color:#94a3b8',
-        'border:1px solid rgba(148,163,184,0.25)',
-        'transition:all 0.15s ease'
-    ].join(';');
-
-    echoRow.appendChild(echoLeft);
-    echoRow.appendChild(echoBadge);
-    advBody.appendChild(echoRow);
-
-    // Relay Sync below Auto Echo Buff
+    // Relay Sync
     const relayUi = makeToggleRow('Relay Sync', 'Off');
     relayUi.row.title = 'Click to cycle Relay Sync (Off / Sender / Receiver)';
     relayUi.row.style.padding = '3.5px 6px';
@@ -739,18 +743,26 @@
         'cursor:pointer',
         'display:flex',
         'align-items:center',
-        'justify-content:space-between',
-        'background:rgba(30,41,59,0.48)',
-        'border:1px solid rgba(148,163,184,0.14)',
+        'justify-content:center',
+        'background:linear-gradient(90deg,rgba(14,116,144,0.24) 0%,rgba(30,41,59,0.72) 50%,rgba(14,116,144,0.24) 100%)',
+        'border:1px solid rgba(56,189,248,0.28)',
         'border-radius:7px',
-        'padding:4px 7px',
+        'padding:4.5px 7px',
         'font-family:monospace',
-        'font-size:9.5px'
+        'font-size:9.5px',
+        'text-align:center'
     ].join(';');
 
     const ipText = document.createElement('span');
     ipText.textContent = 'Public IP : Loading...';
-    ipText.style.cssText = 'color:#bae6fd;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    ipText.style.cssText = [
+        'color:#7dd3fc',
+        'font-weight:700',
+        'white-space:nowrap',
+        'overflow:hidden',
+        'text-overflow:ellipsis',
+        'text-align:center'
+    ].join(';');
 
     ipRow.appendChild(ipText);
     bodyWrap.appendChild(ipRow);
@@ -761,8 +773,8 @@
         'position:absolute',
         'top:0',
         'left:213px',
-        'width:256px',
-        'max-height:485px',
+        'width:264px',
+        'max-height:500px',
         'overflow-y:auto',
         'display:none',
         'flex-direction:column',
@@ -943,7 +955,7 @@
     addBindRow(configPanel, 'Toggle Auto MT', 'hotkeys', 'f1');
     addBindRow(configPanel, 'Toggle Auto ST', 'hotkeys', 'f2');
     addBindRow(configPanel, 'Run Auto Skills Buff', 'hotkeys', 'f3');
-    addBindRow(configPanel, 'Toggle Auto MA/ATK Pot Buff', 'hotkeys', 'f4');
+    addBindRow(configPanel, 'Toggle Auto MA/ATK Pot', 'hotkeys', 'f4');
     addBindRow(configPanel, 'Toggle Fishing', 'hotkeys', 'f5');
     addBindRow(configPanel, 'Toggle Solo Grind', 'hotkeys', 'f6');
 
@@ -1053,15 +1065,26 @@
         saveConfig(cfg);
     });
 
-    addBindRow(configPanel, 'Auto MA/ATK Pot Buff Key', 'actions', 'maPotKey');
-    addBindRow(configPanel, 'Chairs Key', 'actions', 'fishDotKey');
+    addBindRow(configPanel, 'Auto MA/ATK Pot Key', 'actions', 'maPotKey');
+    const maPotCooldownRowObj = addNumberRow(
+        configPanel,
+        'New MA/ATK Pot Cooldown (Min)',
+        0.1,
+        240,
+        1,
+        () => cfg.maPotCooldownMin,
+        (v) => { cfg.maPotCooldownMin = v; },
+        (v) => sanitizeCooldownMin(v, DEFAULT_MA_POT_COOLDOWN_MIN)
+    );
+
+    addBindRow(configPanel, 'Chair Key', 'actions', 'fishDotKey');
     addBindRow(configPanel, 'Storage Key', 'actions', 'fishYKey');
     addBindRow(configPanel, 'Echo Key', 'actions', 'echoKey1');
     addBindRow(configPanel, 'TimeLaps Key', 'actions', 'echoKey2');
 
     const timelapsCooldownRowObj = addNumberRow(
         configPanel,
-        'TimeLaps Cooldown (min)',
+        'TimeLaps Cooldown (Min)',
         0.1,
         240,
         1,
@@ -1083,6 +1106,7 @@
         listeningBinding = null;
         delay1To2RowObj.input.value = String(cfg.buffDelay1To2Sec);
         delay2To3RowObj.input.value = String(cfg.buffDelay2To3Sec);
+        maPotCooldownRowObj.input.value = String(cfg.maPotCooldownMin);
         timelapsCooldownRowObj.input.value = String(cfg.timelapsCooldownMin);
         syncBuff3Controls();
         refreshConfigLabels();
@@ -1095,19 +1119,14 @@
         e.stopPropagation();
         delay1To2RowObj.applyVal();
         delay2To3RowObj.applyVal();
+        maPotCooldownRowObj.applyVal();
         timelapsCooldownRowObj.applyVal();
         listeningBinding = null;
         saveConfig(cfg);
         saveFeatureOrder(featureOrder);
         syncBuff3Controls();
         refreshConfigLabels();
-        const prevText = saveCfgBtn.textContent;
-        saveCfgBtn.textContent = 'Saved!';
-        saveCfgBtn.style.background = '#059669';
-        setTimeout(() => {
-            saveCfgBtn.textContent = prevText;
-            saveCfgBtn.style.background = '#0284c7';
-        }, 1200);
+        setSettingsOpen(false);
     });
     configPanel.appendChild(saveCfgBtn);
 
@@ -1118,7 +1137,7 @@
         autoMtUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f1)}) Auto MT`;
         autoStUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f2)}) Auto ST`;
         autoBuffUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f3)}) Auto Skills Buff`;
-        autoMaPotUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f4)}) Auto MA/ATK Pot Buff`;
+        autoMaPotUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f4)}) Auto MA/ATK Pot`;
         autoFishingUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f5)}) Auto Fishing`;
         soloUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f6)}) Solo Grind`;
 
@@ -1786,7 +1805,7 @@
             clearInterval(maPotTicker);
             maPotTicker = null;
         }
-        maPotRemainingSec = MA_POT_INTERVAL_SEC;
+        maPotRemainingSec = getMaPotCooldownSec();
         setBadgeState(autoMaPotUi.badge, false, 'Disabled');
         syncHeaderDot();
     }
@@ -1795,7 +1814,7 @@
         stopAutoMaPot();
         autoMaPotRunning = true;
         dispatchSingleSpec(cfg.actions.maPotKey);
-        maPotRemainingSec = MA_POT_INTERVAL_SEC;
+        maPotRemainingSec = getMaPotCooldownSec();
         setBadgeState(autoMaPotUi.badge, true, formatMMSS(maPotRemainingSec));
         syncHeaderDot();
 
@@ -1804,7 +1823,7 @@
             maPotRemainingSec--;
             if (maPotRemainingSec <= 0) {
                 dispatchSingleSpec(cfg.actions.maPotKey);
-                maPotRemainingSec = MA_POT_INTERVAL_SEC;
+                maPotRemainingSec = getMaPotCooldownSec();
             }
             setBadgeState(autoMaPotUi.badge, true, formatMMSS(maPotRemainingSec));
         }, 1000);
