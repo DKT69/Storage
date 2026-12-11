@@ -840,6 +840,8 @@
         btn.textContent = formatKeyLabel(cfg[group][field]);
         btn.style.cssText = [
             'cursor:pointer',
+            'box-sizing:border-box',
+            'width:58px',
             'min-width:58px',
             'padding:2px 6px',
             'border-radius:5px',
@@ -913,25 +915,28 @@
         lbl.style.cssText = 'color:#e2e8f0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 
         const input = document.createElement('input');
-        input.type = 'number';
-        input.min = String(min);
-        input.max = String(max);
-        input.step = String(step);
+        input.type = 'text';
+        input.inputMode = 'decimal';
         input.value = String(getValue());
         input.style.cssText = [
+            'box-sizing:border-box',
             'width:58px',
-            'padding:2px 4px',
+            'min-width:58px',
+            'padding:2px 0',
+            'margin:0',
             'border-radius:5px',
             'border:1px solid rgba(56,189,248,0.35)',
             'background:rgba(15,23,42,0.88)',
             'color:#f8fafc',
             'font:bold 9.5px monospace',
             'text-align:center',
+            'outline:none',
             'flex-shrink:0'
         ].join(';');
 
         const applyVal = () => {
-            const cleaned = sanitizeFn(parseFloat(input.value));
+            const rawNum = parseFloat(String(input.value).trim());
+            const cleaned = sanitizeFn(Number.isFinite(rawNum) ? Math.min(max, Math.max(min, rawNum)) : NaN);
             setValue(cleaned);
             input.value = String(cleaned);
             return cleaned;
@@ -941,6 +946,16 @@
             e.stopPropagation();
             applyVal();
             saveConfig(cfg);
+        });
+
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                applyVal();
+                saveConfig(cfg);
+                input.blur();
+            }
         });
 
         row.appendChild(lbl);
