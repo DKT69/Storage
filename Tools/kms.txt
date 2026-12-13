@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v3.6
+// @name         KuroMS Helper v3.7
 // @namespace    https://play.playkuro.com/
-// @version      3.6
+// @version      3.7
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -13,10 +13,10 @@
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
-    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v36';
-    const CONFIG_STORAGE_KEY = 'kuroms_config_v36';
-    const ORDER_STORAGE_KEY = 'kuroms_feature_order_v36';
-    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v36';
+    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v37';
+    const CONFIG_STORAGE_KEY = 'kuroms_config_v37';
+    const ORDER_STORAGE_KEY = 'kuroms_feature_order_v37';
+    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v37';
 
     const RELAY_BASE_URL = 'http://127.0.0.1:8765';
     const POLL_INTERVAL_MS = 250;
@@ -46,21 +46,11 @@
     const ECHO_HOLD_PULSE_MS = 80;
     const DEFAULT_ECHO_COOLDOWN_MIN = 25;
 
-    // Auto Buff Me (@buffme): wait 5s -> Enter -> wait 2s -> @buffme -> wait 2s -> Enter -> 1 hr cooldown
+    // Auto Buff Me (@buffme): wait 5s -> send() -> wait 2s -> 1 hr cooldown
     const BUFF_ME_INITIAL_WAIT_SEC = 5;
-    const BUFF_ME_AFTER_ENTER_WAIT_MS = 2000;
-    const BUFF_ME_BEFORE_SEND_WAIT_MS = 2000;
+    const BUFF_ME_POST_SEND_WAIT_MS = 2000;
     const BUFF_ME_COOLDOWN_SEC = 60 * 60; // 1 hour
     const BUFF_ME_COMMAND_TEXT = '@buffme';
-
-    const CHAR_KEY_MAP = {
-        '@': { code: 'Digit2', keyCode: 50, shiftKey: true },
-        'b': { code: 'KeyB', keyCode: 66, shiftKey: false },
-        'u': { code: 'KeyU', keyCode: 85, shiftKey: false },
-        'f': { code: 'KeyF', keyCode: 70, shiftKey: false },
-        'm': { code: 'KeyM', keyCode: 77, shiftKey: false },
-        'e': { code: 'KeyE', keyCode: 69, shiftKey: false }
-    };
 
     function getOrCreateClientId() {
         try {
@@ -262,6 +252,8 @@
         return `${mins}:${String(secs).padStart(2, '0')}`;
     }
 
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
     let cfg = loadConfig();
     let featureOrder = loadFeatureOrder();
     let listeningBinding = null;
@@ -314,11 +306,11 @@
 
     // Auto Buff Me (@buffme) state
     let buffMeActive = false;
+    let buffMeToken = 0;
     let buffMeRemainingSec = BUFF_ME_COOLDOWN_SEC;
     let buffMeWaitTicker = null;
     let buffMeCooldownTicker = null;
-    let buffMeAfterEnterTimer = null;
-    let buffMeBeforeSendTimer = null;
+    let buffMePostSendTimer = null;
 
     let soloBotEnabled = false;
     let mainCollapsed = true;
@@ -392,7 +384,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v3.6';
+    titleLabel.textContent = 'KuroMS Helper v3.7';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -1746,18 +1738,6 @@
         e.preventDefault();
     });
 
-    function focusGameSurface() {
-        const gameCanvas = document.querySelector('canvas');
-        if (gameCanvas && typeof gameCanvas.focus === 'function') {
-            try {
-                if (!gameCanvas.hasAttribute('tabindex')) gameCanvas.setAttribute('tabindex', '-1');
-                gameCanvas.focus({ preventScroll: true });
-            } catch {
-                // ignore
-            }
-        }
-    }
-
     function getKeyTargets() {
         const targets = [window, document, document.body];
         if (document.activeElement && !targets.includes(document.activeElement)) {
@@ -1807,7 +1787,6 @@
 
     function dispatchSingleSpec(spec) {
         if (!spec || !spec.key) return;
-        focusGameSurface();
         dispatchKeySpec('keydown', spec, false);
         if (Number(spec.charCode) > 0) {
             dispatchKeySpec('keypress', spec, false);
@@ -1815,56 +1794,54 @@
         dispatchKeySpec('keyup', spec, false);
     }
 
-    function sendNativeOrBrowserKey(text, pressEnterAfter = false) {
-        focusGameSurface();
-        const payload = JSON.stringify({
-            text: text || '',
-            pressEnterAfter: Boolean(pressEnterAfter),
-            ts: Date.now()
-        });
-
-        const fallbackBrowserKeys = () => {
-            if (text) {
-                for (let i = 0; i < text.length; i++) {
-                    const ch = text[i];
-                    const cc = ch.charCodeAt(0);
-                    const mapped = CHAR_KEY_MAP[ch] || { code: '', keyCode: 0, shiftKey: false };
-                    dispatchSingleSpec(makeKeySpec(ch, mapped.code, mapped.keyCode, cc, mapped.shiftKey));
-                }
-            }
-            if (pressEnterAfter) {
-                dispatchSingleSpec(makeKeySpec('Enter', 'Enter', 13, 13, false));
-            }
-        };
-
-        if (typeof GM_xmlhttpRequest === 'function') {
-            GM_xmlhttpRequest({
-                method: 'POST',
-                url: `${RELAY_BASE_URL}/type`,
-                headers: { 'Content-Type': 'application/json' },
-                data: payload,
-                timeout: 1200,
-                onload: (r) => {
-                    if (!(r.status >= 200 && r.status < 300)) {
-                        fallbackBrowserKeys();
-                    }
-                },
-                onerror: fallbackBrowserKeys,
-                ontimeout: fallbackBrowserKeys
-            });
-            return;
+    // Working BuffMe key & text helpers
+    function buffMeKey(k, code, keyCode) {
+        const target = document.activeElement || document;
+        for (const type of ['keydown', 'keypress', 'keyup']) {
+            target.dispatchEvent(new KeyboardEvent(type, {
+                key: k,
+                code,
+                keyCode,
+                which: keyCode,
+                bubbles: true,
+                cancelable: true
+            }));
         }
+    }
 
-        fetch(`${RELAY_BASE_URL}/type`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: payload,
-            cache: 'no-store'
-        })
-            .then((r) => {
-                if (!r.ok) fallbackBrowserKeys();
-            })
-            .catch(fallbackBrowserKeys);
+    function buffMeTypeText(text) {
+        const target = document.activeElement;
+        if (target && target.isContentEditable) {
+            document.execCommand('insertText', false, text);
+        } else if (target && 'value' in target) {
+            const setter = Object.getOwnPropertyDescriptor(
+                Object.getPrototypeOf(target), 'value'
+            )?.set;
+
+            if (setter) setter.call(target, text);
+            else target.value = text;
+
+            target.dispatchEvent(new Event('input', {
+                bubbles: true
+            }));
+        }
+    }
+
+    async function buffMeSendSequence() {
+        // 第一次 Enter：打开聊天框
+        buffMeKey('Enter', 'Enter', 13);
+        await sleep(800);
+
+        // 输入指令
+        buffMeTypeText(BUFF_ME_COMMAND_TEXT);
+        await sleep(800);
+
+        // 第二次 Enter：提交指令
+        buffMeKey('Enter', 'Enter', 13);
+        await sleep(500);
+
+        // 第三次 Enter：完成发送
+        buffMeKey('Enter', 'Enter', 13);
     }
 
     function startHoldingSpec(spec, getActiveFlag, setTimer, setDownSpec) {
@@ -2299,7 +2276,7 @@
         (target) => target === echoCheckbox
     );
 
-    // --- Auto Buff Me (@buffme): wait 5s -> Enter -> wait 2s -> @buffme -> wait 2s -> Enter -> 1 hr cooldown ---
+    // --- Auto Buff Me (@buffme): wait 5s -> buffMeSendSequence() -> wait 2s -> 1 hr cooldown ---
     function clearBuffMeTimers() {
         if (buffMeWaitTicker) {
             clearInterval(buffMeWaitTicker);
@@ -2309,28 +2286,24 @@
             clearInterval(buffMeCooldownTicker);
             buffMeCooldownTicker = null;
         }
-        if (buffMeAfterEnterTimer) {
-            clearTimeout(buffMeAfterEnterTimer);
-            buffMeAfterEnterTimer = null;
-        }
-        if (buffMeBeforeSendTimer) {
-            clearTimeout(buffMeBeforeSendTimer);
-            buffMeBeforeSendTimer = null;
+        if (buffMePostSendTimer) {
+            clearTimeout(buffMePostSendTimer);
+            buffMePostSendTimer = null;
         }
     }
 
-    function startBuffMeCooldownTimer() {
+    function startBuffMeCooldownTimer(token) {
         if (buffMeCooldownTicker) {
             clearInterval(buffMeCooldownTicker);
             buffMeCooldownTicker = null;
         }
-        if (!buffMeActive) return;
+        if (!buffMeActive || token !== buffMeToken) return;
 
         buffMeRemainingSec = BUFF_ME_COOLDOWN_SEC;
         setBadgeState(buffMeBadge, true, formatMMSS(buffMeRemainingSec));
 
         buffMeCooldownTicker = setInterval(() => {
-            if (!buffMeActive) {
+            if (!buffMeActive || token !== buffMeToken) {
                 clearInterval(buffMeCooldownTicker);
                 buffMeCooldownTicker = null;
                 return;
@@ -2339,42 +2312,36 @@
             if (buffMeRemainingSec <= 0) {
                 clearInterval(buffMeCooldownTicker);
                 buffMeCooldownTicker = null;
-                runBuffMeSequence();
+                runBuffMeSequence(token);
                 return;
             }
             setBadgeState(buffMeBadge, true, formatMMSS(buffMeRemainingSec));
         }, 1000);
     }
 
-    function executeBuffMeCommand() {
-        if (!buffMeActive) return;
-        sendNativeOrBrowserKey('', true);
+    async function executeBuffMeCommand(token) {
+        if (!buffMeActive || token !== buffMeToken) return;
+        setBadgeState(buffMeBadge, true, 'Sending...');
+        await buffMeSendSequence();
+        if (!buffMeActive || token !== buffMeToken) return;
+
         setBadgeState(buffMeBadge, true, 'Wait 2s');
-
-        buffMeAfterEnterTimer = setTimeout(() => {
-            buffMeAfterEnterTimer = null;
-            if (!buffMeActive) return;
-            sendNativeOrBrowserKey(BUFF_ME_COMMAND_TEXT, false);
-            setBadgeState(buffMeBadge, true, 'Wait 2s');
-
-            buffMeBeforeSendTimer = setTimeout(() => {
-                buffMeBeforeSendTimer = null;
-                if (!buffMeActive) return;
-                sendNativeOrBrowserKey('', true);
-                startBuffMeCooldownTimer();
-            }, BUFF_ME_BEFORE_SEND_WAIT_MS);
-        }, BUFF_ME_AFTER_ENTER_WAIT_MS);
+        buffMePostSendTimer = setTimeout(() => {
+            buffMePostSendTimer = null;
+            if (!buffMeActive || token !== buffMeToken) return;
+            startBuffMeCooldownTimer(token);
+        }, BUFF_ME_POST_SEND_WAIT_MS);
     }
 
-    function runBuffMeSequence() {
-        if (!buffMeActive) return;
+    function runBuffMeSequence(token) {
+        if (!buffMeActive || token !== buffMeToken) return;
         clearBuffMeTimers();
 
         let waitLeft = BUFF_ME_INITIAL_WAIT_SEC;
         setBadgeState(buffMeBadge, true, `Wait ${waitLeft}s`);
 
         buffMeWaitTicker = setInterval(() => {
-            if (!buffMeActive) {
+            if (!buffMeActive || token !== buffMeToken) {
                 clearInterval(buffMeWaitTicker);
                 buffMeWaitTicker = null;
                 return;
@@ -2383,7 +2350,7 @@
             if (waitLeft <= 0) {
                 clearInterval(buffMeWaitTicker);
                 buffMeWaitTicker = null;
-                executeBuffMeCommand();
+                executeBuffMeCommand(token);
                 return;
             }
             setBadgeState(buffMeBadge, true, `Wait ${waitLeft}s`);
@@ -2392,12 +2359,14 @@
 
     function setBuffMeActive(active) {
         const next = Boolean(active) && Boolean(cfg.autoBuffMeEnabled);
+        buffMeToken++;
+        const currentToken = buffMeToken;
         buffMeActive = next;
         buffMeCheckbox.checked = next;
         syncBuffMeRowVisual(next);
 
         if (next) {
-            runBuffMeSequence();
+            runBuffMeSequence(currentToken);
         } else {
             clearBuffMeTimers();
             buffMeRemainingSec = BUFF_ME_COOLDOWN_SEC;
