@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v3.5
+// @name         KuroMS Helper v3.6
 // @namespace    https://play.playkuro.com/
-// @version      3.5
+// @version      3.6
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -13,10 +13,10 @@
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
-    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v35';
-    const CONFIG_STORAGE_KEY = 'kuroms_config_v35';
-    const ORDER_STORAGE_KEY = 'kuroms_feature_order_v35';
-    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v35';
+    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v36';
+    const CONFIG_STORAGE_KEY = 'kuroms_config_v36';
+    const ORDER_STORAGE_KEY = 'kuroms_feature_order_v36';
+    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v36';
 
     const RELAY_BASE_URL = 'http://127.0.0.1:8765';
     const POLL_INTERVAL_MS = 250;
@@ -27,12 +27,10 @@
     const DEFAULT_CLICK_BOX = { x: 300, y: 300, w: 70, h: 32 };
     const DEFAULT_FEATURE_ORDER = ['f1', 'f2', 'f3', 'f4', 'f5', 'echo'];
 
-    // Fine-tune vertical capture offset on top of v1.15 calculation (+ down, - up)
     const TOP_Y_OFFSET_PX = 0;
 
     const SCAN_INTERVAL_MS = 120;
     const HOLD_X_PULSE_MS = 80;
-    const HOLD_C_PULSE_MS = 80;
     const DEFAULT_MA_POT_COOLDOWN_MIN = 5;
 
     // (F5) Auto Fishing: wait 5s -> '.' -> wait 2s -> 'y' -> wait 5s -> 'y', repeat every 2:00
@@ -271,7 +269,6 @@
     let minimapBox = loadBox(MINIMAP_STORAGE_KEY, DEFAULT_MINIMAP_BOX);
     let clickBox = loadBox(CLICK_STORAGE_KEY, DEFAULT_CLICK_BOX);
 
-    // Relay state ('off' | 'sender' | 'receiver')
     let relayMode = loadRelayMode();
     let relayBadgeOverride = null;
     let relayBadgeResetTimer = null;
@@ -301,7 +298,6 @@
     let maPotRemainingSec = getMaPotCooldownSec();
     let maPotTicker = null;
 
-    // (F5) Auto Fishing state
     let autoFishingRunning = false;
     let fishingRemainingSec = FISHING_CYCLE_INTERVAL_SEC;
     let fishingTicker = null;
@@ -396,7 +392,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v3.5';
+    titleLabel.textContent = 'KuroMS Helper v3.6';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -487,7 +483,6 @@
     const autoMaPotUi = makeToggleRow('(F4) Auto MA/ATK Pot', 'Disabled');
     const autoFishingUi = makeToggleRow('(F5) Auto Fishing', 'Disabled');
 
-    // Auto Echo Buff row (reorderable with F1-F5)
     const echoRow = document.createElement('div');
     echoRow.style.cssText = [
         'cursor:pointer',
@@ -550,7 +545,6 @@
     echoRow.appendChild(echoLeft);
     echoRow.appendChild(echoBadge);
 
-    // Auto Buff Me tickbox row placed directly below Auto Echo Buff (shown only when enabled in config)
     const buffMeRow = document.createElement('div');
     buffMeRow.style.cssText = [
         'cursor:pointer',
@@ -728,7 +722,6 @@
     soloUi.row.style.borderRadius = '6px';
     advBody.appendChild(soloUi.row);
 
-    // Relay Sync
     const relayUi = makeToggleRow('Relay Sync', 'Off');
     relayUi.row.title = 'Click to cycle Relay Sync (Off / Sender / Receiver)';
     relayUi.row.style.padding = '3.5px 6px';
@@ -767,7 +760,6 @@
         return b;
     }
 
-    // Reset Relay directly below Ping/ms (shown only for Sender)
     const resetRelayBtn = makeActionBtn('Reset Relay', '#334155');
     resetRelayBtn.style.width = '100%';
     resetRelayBtn.title = 'Reset relay id and enemy count back to 0';
@@ -863,7 +855,6 @@
     ipRow.appendChild(ipText);
     bodyWrap.appendChild(ipRow);
 
-    // --- Separate Key & Timing Configuration Page ---
     const configPanel = document.createElement('div');
     configPanel.style.cssText = [
         'position:absolute',
@@ -1092,7 +1083,6 @@
 
     addBindRow(configPanel, 'Auto Skills Buff - 2 Key', 'actions', 'buffKey2');
 
-    // Auto Skills Buff - 3 Key (tickbox + key button)
     const buff3Row = document.createElement('div');
     buff3Row.style.cssText = [
         'display:flex',
@@ -1141,7 +1131,6 @@
     buff3Row.appendChild(buff3KeyBtn);
     configPanel.appendChild(buff3Row);
 
-    // Auto Skills Buff Delay 2 to 3 (disabled when Auto Skills Buff - 3 Key is unticked)
     const delay2To3RowObj = addNumberRow(
         configPanel,
         'Auto Skills Buff Delay 2 to 3',
@@ -1204,7 +1193,6 @@
         (v) => sanitizeCooldownMin(v, DEFAULT_ECHO_COOLDOWN_MIN)
     );
 
-    // --- AUTO COMMAND section below TimeLaps Cooldown (Min) ---
     const cmdSectionLabel = document.createElement('div');
     cmdSectionLabel.textContent = 'AUTO COMMAND';
     cmdSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#22d3ee;letter-spacing:0.4px;margin-top:3px;';
@@ -1684,7 +1672,6 @@
         updateRelayBadge();
     }
 
-    // Heartbeat every 30s (even when relayMode === 'off') so relay.ps1 can report active count every 2 min
     function sendHeartbeat() {
         const payload = JSON.stringify({ clientId, mode: relayMode, ts: Date.now() });
         if (typeof GM_xmlhttpRequest === 'function') {
@@ -1828,61 +1815,56 @@
         dispatchKeySpec('keyup', spec, false);
     }
 
-    function dispatchEnterKey() {
-        dispatchSingleSpec(makeKeySpec('Enter', 'Enter', 13, 13, false));
-    }
-
-    function dispatchTextCommand(text) {
+    function sendNativeOrBrowserKey(text, pressEnterAfter = false) {
         focusGameSurface();
-        const active = document.activeElement;
-        if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) {
-            if (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') {
-                active.value = `${active.value || ''}${text}`;
-                active.dispatchEvent(new Event('input', { bubbles: true }));
-            }
-        }
+        const payload = JSON.stringify({
+            text: text || '',
+            pressEnterAfter: Boolean(pressEnterAfter),
+            ts: Date.now()
+        });
 
-        for (let i = 0; i < text.length; i++) {
-            const ch = text[i];
-            const cc = ch.charCodeAt(0);
-            const mapped = CHAR_KEY_MAP[ch] || { code: '', keyCode: 0, shiftKey: false };
-            const spec = makeKeySpec(ch, mapped.code, mapped.keyCode, cc, mapped.shiftKey);
-
-            if (mapped.shiftKey) {
-                dispatchKeySpec('keydown', makeKeySpec('Shift', 'ShiftLeft', 16, 0, true), false);
-            }
-            dispatchSingleSpec(spec);
-            if (mapped.shiftKey) {
-                dispatchKeySpec('keyup', makeKeySpec('Shift', 'ShiftLeft', 16, 0, false), false);
-            }
-
-            getKeyTargets().forEach((target) => {
-                try {
-                    if (typeof InputEvent === 'function') {
-                        target.dispatchEvent(
-                            new InputEvent('beforeinput', {
-                                inputType: 'insertText',
-                                data: ch,
-                                bubbles: true,
-                                cancelable: true,
-                                composed: true
-                            })
-                        );
-                        target.dispatchEvent(
-                            new InputEvent('input', {
-                                inputType: 'insertText',
-                                data: ch,
-                                bubbles: true,
-                                cancelable: false,
-                                composed: true
-                            })
-                        );
-                    }
-                } catch {
-                    // ignore
+        const fallbackBrowserKeys = () => {
+            if (text) {
+                for (let i = 0; i < text.length; i++) {
+                    const ch = text[i];
+                    const cc = ch.charCodeAt(0);
+                    const mapped = CHAR_KEY_MAP[ch] || { code: '', keyCode: 0, shiftKey: false };
+                    dispatchSingleSpec(makeKeySpec(ch, mapped.code, mapped.keyCode, cc, mapped.shiftKey));
                 }
+            }
+            if (pressEnterAfter) {
+                dispatchSingleSpec(makeKeySpec('Enter', 'Enter', 13, 13, false));
+            }
+        };
+
+        if (typeof GM_xmlhttpRequest === 'function') {
+            GM_xmlhttpRequest({
+                method: 'POST',
+                url: `${RELAY_BASE_URL}/type`,
+                headers: { 'Content-Type': 'application/json' },
+                data: payload,
+                timeout: 1200,
+                onload: (r) => {
+                    if (!(r.status >= 200 && r.status < 300)) {
+                        fallbackBrowserKeys();
+                    }
+                },
+                onerror: fallbackBrowserKeys,
+                ontimeout: fallbackBrowserKeys
             });
+            return;
         }
+
+        fetch(`${RELAY_BASE_URL}/type`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+            cache: 'no-store'
+        })
+            .then((r) => {
+                if (!r.ok) fallbackBrowserKeys();
+            })
+            .catch(fallbackBrowserKeys);
     }
 
     function startHoldingSpec(spec, getActiveFlag, setTimer, setDownSpec) {
@@ -2070,7 +2052,6 @@
 
     attachFeatureDragHandlers('f4', autoMaPotUi.row, toggleAutoMaPotF4);
 
-    // --- (F5) Auto Fishing: wait 5s -> '.' -> wait 2s -> 'y' -> wait 5s -> 'y', repeat every 2:00 ---
     function clearFishingTimers() {
         if (fishingDotTimer) {
             clearTimeout(fishingDotTimer);
@@ -2367,19 +2348,19 @@
 
     function executeBuffMeCommand() {
         if (!buffMeActive) return;
-        dispatchEnterKey();
+        sendNativeOrBrowserKey('', true);
         setBadgeState(buffMeBadge, true, 'Wait 2s');
 
         buffMeAfterEnterTimer = setTimeout(() => {
             buffMeAfterEnterTimer = null;
             if (!buffMeActive) return;
-            dispatchTextCommand(BUFF_ME_COMMAND_TEXT);
+            sendNativeOrBrowserKey(BUFF_ME_COMMAND_TEXT, false);
             setBadgeState(buffMeBadge, true, 'Wait 2s');
 
             buffMeBeforeSendTimer = setTimeout(() => {
                 buffMeBeforeSendTimer = null;
                 if (!buffMeActive) return;
-                dispatchEnterKey();
+                sendNativeOrBrowserKey('', true);
                 startBuffMeCooldownTimer();
             }, BUFF_ME_BEFORE_SEND_WAIT_MS);
         }, BUFF_ME_AFTER_ENTER_WAIT_MS);
