@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v3.3
+// @name         KuroMS Helper v3.4
 // @namespace    https://play.playkuro.com/
-// @version      3.3
+// @version      3.4
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -13,10 +13,10 @@
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
-    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v33';
-    const CONFIG_STORAGE_KEY = 'kuroms_config_v33';
-    const ORDER_STORAGE_KEY = 'kuroms_feature_order_v33';
-    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v33';
+    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v34';
+    const CONFIG_STORAGE_KEY = 'kuroms_config_v34';
+    const ORDER_STORAGE_KEY = 'kuroms_feature_order_v34';
+    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v34';
 
     const RELAY_BASE_URL = 'http://127.0.0.1:8765';
     const POLL_INTERVAL_MS = 250;
@@ -47,6 +47,11 @@
     const ECHO_BETWEEN_KEYS_WAIT_SEC = 2;
     const ECHO_HOLD_PULSE_MS = 80;
     const DEFAULT_ECHO_COOLDOWN_MIN = 25;
+
+    // Auto Buff Me (@buffme): wait 5s -> Enter -> @buffme -> Enter -> 1 hr cooldown
+    const BUFF_ME_INITIAL_WAIT_SEC = 5;
+    const BUFF_ME_COOLDOWN_SEC = 60 * 60; // 1 hour
+    const BUFF_ME_COMMAND_TEXT = '@buffme';
 
     function getOrCreateClientId() {
         try {
@@ -111,6 +116,7 @@
             buff3Enabled: false,
             maPotCooldownMin: DEFAULT_MA_POT_COOLDOWN_MIN,
             timelapsCooldownMin: DEFAULT_ECHO_COOLDOWN_MIN,
+            autoBuffMeEnabled: false,
             hotkeys: {
                 f1: makeKeySpec('F1', 'F1', 112, 0),
                 f2: makeKeySpec('F2', 'F2', 113, 0),
@@ -149,6 +155,7 @@
                 buff3Enabled: Boolean(parsed.buff3Enabled),
                 maPotCooldownMin: sanitizeCooldownMin(parsed.maPotCooldownMin, defs.maPotCooldownMin),
                 timelapsCooldownMin: sanitizeCooldownMin(parsed.timelapsCooldownMin, defs.timelapsCooldownMin),
+                autoBuffMeEnabled: Boolean(parsed.autoBuffMeEnabled),
                 hotkeys: { ...defs.hotkeys, ...(parsed.hotkeys || {}) },
                 actions: { ...defs.actions, ...(parsed.actions || {}) }
             };
@@ -298,6 +305,14 @@
     let echoCooldownTicker = null;
     let activeHeldEchoKey = null;
 
+    // Auto Buff Me (@buffme) state
+    let buffMeActive = false;
+    let buffMeRemainingSec = BUFF_ME_COOLDOWN_SEC;
+    let buffMeWaitTicker = null;
+    let buffMeCooldownTicker = null;
+    let buffMeTypeTimer = null;
+    let buffMeSendTimer = null;
+
     let soloBotEnabled = false;
     let mainCollapsed = true;
     let advancedCollapsed = true;
@@ -370,7 +385,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v3.3';
+    titleLabel.textContent = 'KuroMS Helper v3.4';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -524,9 +539,77 @@
     echoRow.appendChild(echoLeft);
     echoRow.appendChild(echoBadge);
 
+    // Auto Buff Me tickbox row placed directly below Auto Echo Buff (shown only when enabled in config)
+    const buffMeRow = document.createElement('div');
+    buffMeRow.style.cssText = [
+        'cursor:pointer',
+        'display:none',
+        'align-items:center',
+        'justify-content:space-between',
+        'gap:6px',
+        'background:rgba(30,41,59,0.48)',
+        'border:1px solid rgba(148,163,184,0.14)',
+        'border-radius:7px',
+        'padding:4px 7px',
+        'transition:background 0.15s ease,border-color 0.15s ease,box-shadow 0.15s ease'
+    ].join(';');
+
+    const buffMeLeft = document.createElement('label');
+    buffMeLeft.style.cssText = [
+        'cursor:pointer',
+        'display:flex',
+        'align-items:center',
+        'gap:6px',
+        'font-weight:600',
+        'color:#e2e8f0',
+        'margin:0',
+        'min-width:0'
+    ].join(';');
+
+    const buffMeCheckbox = document.createElement('input');
+    buffMeCheckbox.type = 'checkbox';
+    buffMeCheckbox.style.cssText = [
+        'cursor:pointer',
+        'width:12px',
+        'height:12px',
+        'margin:0',
+        'flex-shrink:0',
+        'accent-color:#38bdf8'
+    ].join(';');
+
+    const buffMeLabelText = document.createElement('span');
+    buffMeLabelText.textContent = 'Auto Buff Me';
+    buffMeLabelText.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+
+    buffMeLeft.appendChild(buffMeCheckbox);
+    buffMeLeft.appendChild(buffMeLabelText);
+
+    const buffMeBadge = document.createElement('span');
+    buffMeBadge.textContent = 'Disabled';
+    buffMeBadge.style.cssText = [
+        'flex-shrink:0',
+        'font-size:9.5px',
+        'font-weight:700',
+        'font-family:monospace',
+        'padding:1.5px 6px',
+        'border-radius:999px',
+        'background:rgba(100,116,139,0.2)',
+        'color:#94a3b8',
+        'border:1px solid rgba(148,163,184,0.25)',
+        'transition:all 0.15s ease'
+    ].join(';');
+
+    buffMeRow.appendChild(buffMeLeft);
+    buffMeRow.appendChild(buffMeBadge);
+
     const featureContainer = document.createElement('div');
     featureContainer.style.cssText = 'display:flex;flex-direction:column;gap:4px;position:relative;';
     bodyWrap.appendChild(featureContainer);
+
+    const buffMeSlot = document.createElement('div');
+    buffMeSlot.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+    buffMeSlot.appendChild(buffMeRow);
+    bodyWrap.appendChild(buffMeSlot);
 
     const featureRowMap = {
         f1: { row: autoMtUi.row },
@@ -776,7 +859,7 @@
         'top:0',
         'left:213px',
         'width:264px',
-        'max-height:500px',
+        'max-height:520px',
         'overflow-y:auto',
         'display:none',
         'flex-direction:column',
@@ -1110,6 +1193,47 @@
         (v) => sanitizeCooldownMin(v, DEFAULT_ECHO_COOLDOWN_MIN)
     );
 
+    // --- AUTO COMMAND section below TimeLaps Cooldown (Min) ---
+    const cmdSectionLabel = document.createElement('div');
+    cmdSectionLabel.textContent = 'AUTO COMMAND';
+    cmdSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#22d3ee;letter-spacing:0.4px;margin-top:3px;';
+    configPanel.appendChild(cmdSectionLabel);
+
+    const autoBuffMeCfgRow = document.createElement('div');
+    autoBuffMeCfgRow.style.cssText = [
+        'cursor:pointer',
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'gap:6px',
+        'background:rgba(30,41,59,0.52)',
+        'border:1px solid rgba(148,163,184,0.14)',
+        'border-radius:6px',
+        'padding:3px 6px'
+    ].join(';');
+
+    const autoBuffMeCfgLbl = document.createElement('span');
+    autoBuffMeCfgLbl.textContent = 'Auto Buff Me';
+    autoBuffMeCfgLbl.style.cssText = 'color:#e2e8f0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+
+    const autoBuffMeCfgBadge = document.createElement('span');
+    autoBuffMeCfgBadge.textContent = 'Disabled';
+    autoBuffMeCfgBadge.style.cssText = [
+        'flex-shrink:0',
+        'font-size:9.5px',
+        'font-weight:700',
+        'font-family:monospace',
+        'padding:1.5px 6px',
+        'border-radius:999px',
+        'background:rgba(100,116,139,0.2)',
+        'color:#94a3b8',
+        'border:1px solid rgba(148,163,184,0.25)'
+    ].join(';');
+
+    autoBuffMeCfgRow.appendChild(autoBuffMeCfgLbl);
+    autoBuffMeCfgRow.appendChild(autoBuffMeCfgBadge);
+    configPanel.appendChild(autoBuffMeCfgRow);
+
     const resetCfgBtn = makeActionBtn('Reset Defaults', '#334155');
     resetCfgBtn.style.width = '100%';
     resetCfgBtn.style.marginTop = '2px';
@@ -1126,6 +1250,7 @@
         maPotCooldownRowObj.input.value = String(cfg.maPotCooldownMin);
         timelapsCooldownRowObj.input.value = String(cfg.timelapsCooldownMin);
         syncBuff3Controls();
+        syncAutoBuffMeVisibility();
         refreshConfigLabels();
     });
     configPanel.appendChild(resetCfgBtn);
@@ -1142,6 +1267,7 @@
         saveConfig(cfg);
         saveFeatureOrder(featureOrder);
         syncBuff3Controls();
+        syncAutoBuffMeVisibility();
         refreshConfigLabels();
         setSettingsOpen(false);
     });
@@ -1157,6 +1283,8 @@
         autoMaPotUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f4)}) Auto MA/ATK Pot`;
         autoFishingUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f5)}) Auto Fishing`;
         soloUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f6)}) Solo Grind`;
+
+        setBadgeState(autoBuffMeCfgBadge, Boolean(cfg.autoBuffMeEnabled), cfg.autoBuffMeEnabled ? 'Enabled' : 'Disabled');
 
         bindingButtons.forEach((item) => {
             item.btn.textContent = formatKeyLabel(cfg[item.group][item.field]);
@@ -1247,6 +1375,7 @@
             autoMaPotRunning ||
             autoFishingRunning ||
             buffEchoEnabled ||
+            buffMeActive ||
             relayMode !== 'off';
         dot.style.background = anyActive ? '#34d399' : '#f43f5e';
         dot.style.boxShadow = anyActive
@@ -1278,6 +1407,20 @@
             echoRow.style.borderColor = 'rgba(148,163,184,0.14)';
             echoRow.style.boxShadow = 'none';
             echoLabelText.style.color = '#e2e8f0';
+        }
+    }
+
+    function syncBuffMeRowVisual(active) {
+        if (active) {
+            buffMeRow.style.background = 'rgba(14,165,233,0.12)';
+            buffMeRow.style.borderColor = 'rgba(56,189,248,0.36)';
+            buffMeRow.style.boxShadow = 'inset 0 0 0 1px rgba(56,189,248,0.12)';
+            buffMeLabelText.style.color = '#f8fafc';
+        } else {
+            buffMeRow.style.background = 'rgba(30,41,59,0.48)';
+            buffMeRow.style.borderColor = 'rgba(148,163,184,0.14)';
+            buffMeRow.style.boxShadow = 'none';
+            buffMeLabelText.style.color = '#e2e8f0';
         }
     }
 
@@ -1585,6 +1728,7 @@
         soloUi.row,
         relayUi.row,
         echoRow,
+        buffMeRow,
         ipRow
     ];
     hud.addEventListener('mousedown', (e) => {
@@ -1669,6 +1813,26 @@
             dispatchKeySpec('keypress', spec, false);
         }
         dispatchKeySpec('keyup', spec, false);
+    }
+
+    function dispatchEnterKey() {
+        dispatchSingleSpec(makeKeySpec('Enter', 'Enter', 13, 13));
+    }
+
+    function dispatchTextCommand(text) {
+        focusGameSurface();
+        const active = document.activeElement;
+        if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) {
+            if (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') {
+                active.value = `${active.value || ''}${text}`;
+                active.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        }
+        for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+            const cc = ch.charCodeAt(0);
+            dispatchSingleSpec(makeKeySpec(ch, '', 0, cc));
+        }
     }
 
     function startHoldingSpec(spec, getActiveFlag, setTimer, setDownSpec) {
@@ -2103,6 +2267,140 @@
         },
         (target) => target === echoCheckbox
     );
+
+    // --- Auto Buff Me (@buffme): wait 5s -> Enter -> @buffme -> Enter -> 1 hr cooldown ---
+    function clearBuffMeTimers() {
+        if (buffMeWaitTicker) {
+            clearInterval(buffMeWaitTicker);
+            buffMeWaitTicker = null;
+        }
+        if (buffMeCooldownTicker) {
+            clearInterval(buffMeCooldownTicker);
+            buffMeCooldownTicker = null;
+        }
+        if (buffMeTypeTimer) {
+            clearTimeout(buffMeTypeTimer);
+            buffMeTypeTimer = null;
+        }
+        if (buffMeSendTimer) {
+            clearTimeout(buffMeSendTimer);
+            buffMeSendTimer = null;
+        }
+    }
+
+    function startBuffMeCooldownTimer() {
+        if (buffMeCooldownTicker) {
+            clearInterval(buffMeCooldownTicker);
+            buffMeCooldownTicker = null;
+        }
+        if (!buffMeActive) return;
+
+        buffMeRemainingSec = BUFF_ME_COOLDOWN_SEC;
+        setBadgeState(buffMeBadge, true, formatMMSS(buffMeRemainingSec));
+
+        buffMeCooldownTicker = setInterval(() => {
+            if (!buffMeActive) {
+                clearInterval(buffMeCooldownTicker);
+                buffMeCooldownTicker = null;
+                return;
+            }
+            buffMeRemainingSec--;
+            if (buffMeRemainingSec <= 0) {
+                clearInterval(buffMeCooldownTicker);
+                buffMeCooldownTicker = null;
+                runBuffMeSequence();
+                return;
+            }
+            setBadgeState(buffMeBadge, true, formatMMSS(buffMeRemainingSec));
+        }, 1000);
+    }
+
+    function executeBuffMeCommand() {
+        if (!buffMeActive) return;
+        dispatchEnterKey();
+
+        buffMeTypeTimer = setTimeout(() => {
+            buffMeTypeTimer = null;
+            if (!buffMeActive) return;
+            dispatchTextCommand(BUFF_ME_COMMAND_TEXT);
+
+            buffMeSendTimer = setTimeout(() => {
+                buffMeSendTimer = null;
+                if (!buffMeActive) return;
+                dispatchEnterKey();
+                startBuffMeCooldownTimer();
+            }, 60);
+        }, 60);
+    }
+
+    function runBuffMeSequence() {
+        if (!buffMeActive) return;
+        clearBuffMeTimers();
+
+        let waitLeft = BUFF_ME_INITIAL_WAIT_SEC;
+        setBadgeState(buffMeBadge, true, `Wait ${waitLeft}s`);
+
+        buffMeWaitTicker = setInterval(() => {
+            if (!buffMeActive) {
+                clearInterval(buffMeWaitTicker);
+                buffMeWaitTicker = null;
+                return;
+            }
+            waitLeft--;
+            if (waitLeft <= 0) {
+                clearInterval(buffMeWaitTicker);
+                buffMeWaitTicker = null;
+                executeBuffMeCommand();
+                return;
+            }
+            setBadgeState(buffMeBadge, true, `Wait ${waitLeft}s`);
+        }, 1000);
+    }
+
+    function setBuffMeActive(active) {
+        const next = Boolean(active) && Boolean(cfg.autoBuffMeEnabled);
+        buffMeActive = next;
+        buffMeCheckbox.checked = next;
+        syncBuffMeRowVisual(next);
+
+        if (next) {
+            runBuffMeSequence();
+        } else {
+            clearBuffMeTimers();
+            buffMeRemainingSec = BUFF_ME_COOLDOWN_SEC;
+            setBadgeState(buffMeBadge, false, 'Disabled');
+        }
+        syncHeaderDot();
+    }
+
+    function syncAutoBuffMeVisibility() {
+        const enabledInCfg = Boolean(cfg.autoBuffMeEnabled);
+        buffMeRow.style.display = enabledInCfg ? 'flex' : 'none';
+        setBadgeState(autoBuffMeCfgBadge, enabledInCfg, enabledInCfg ? 'Enabled' : 'Disabled');
+        if (!enabledInCfg && buffMeActive) {
+            setBuffMeActive(false);
+        }
+    }
+
+    autoBuffMeCfgRow.addEventListener('click', (e) => {
+        e.stopPropagation();
+        cfg.autoBuffMeEnabled = !cfg.autoBuffMeEnabled;
+        saveConfig(cfg);
+        syncAutoBuffMeVisibility();
+    });
+
+    buffMeCheckbox.addEventListener('change', (e) => {
+        e.stopPropagation();
+        setBuffMeActive(buffMeCheckbox.checked);
+    });
+
+    buffMeRow.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (e.target === buffMeCheckbox) return;
+        setBuffMeActive(!buffMeActive);
+    });
+
+    syncAutoBuffMeVisibility();
 
     function createBoxOverlay(borderColor, fillColor) {
         const el = document.createElement('div');
