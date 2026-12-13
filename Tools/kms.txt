@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v3.4
+// @name         KuroMS Helper v3.5
 // @namespace    https://play.playkuro.com/
-// @version      3.4
+// @version      3.5
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -13,10 +13,10 @@
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
-    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v34';
-    const CONFIG_STORAGE_KEY = 'kuroms_config_v34';
-    const ORDER_STORAGE_KEY = 'kuroms_feature_order_v34';
-    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v34';
+    const RELAY_MODE_STORAGE_KEY = 'kuroms_relay_mode_v35';
+    const CONFIG_STORAGE_KEY = 'kuroms_config_v35';
+    const ORDER_STORAGE_KEY = 'kuroms_feature_order_v35';
+    const CLIENT_ID_STORAGE_KEY = 'kuroms_client_id_v35';
 
     const RELAY_BASE_URL = 'http://127.0.0.1:8765';
     const POLL_INTERVAL_MS = 250;
@@ -48,10 +48,21 @@
     const ECHO_HOLD_PULSE_MS = 80;
     const DEFAULT_ECHO_COOLDOWN_MIN = 25;
 
-    // Auto Buff Me (@buffme): wait 5s -> Enter -> @buffme -> Enter -> 1 hr cooldown
+    // Auto Buff Me (@buffme): wait 5s -> Enter -> wait 2s -> @buffme -> wait 2s -> Enter -> 1 hr cooldown
     const BUFF_ME_INITIAL_WAIT_SEC = 5;
+    const BUFF_ME_AFTER_ENTER_WAIT_MS = 2000;
+    const BUFF_ME_BEFORE_SEND_WAIT_MS = 2000;
     const BUFF_ME_COOLDOWN_SEC = 60 * 60; // 1 hour
     const BUFF_ME_COMMAND_TEXT = '@buffme';
+
+    const CHAR_KEY_MAP = {
+        '@': { code: 'Digit2', keyCode: 50, shiftKey: true },
+        'b': { code: 'KeyB', keyCode: 66, shiftKey: false },
+        'u': { code: 'KeyU', keyCode: 85, shiftKey: false },
+        'f': { code: 'KeyF', keyCode: 70, shiftKey: false },
+        'm': { code: 'KeyM', keyCode: 77, shiftKey: false },
+        'e': { code: 'KeyE', keyCode: 69, shiftKey: false }
+    };
 
     function getOrCreateClientId() {
         try {
@@ -67,8 +78,8 @@
 
     const clientId = getOrCreateClientId();
 
-    function makeKeySpec(key, code, keyCode, charCode = 0) {
-        return { key, code, keyCode, charCode };
+    function makeKeySpec(key, code, keyCode, charCode = 0, shiftKey = false) {
+        return { key, code, keyCode, charCode, shiftKey };
     }
 
     function specFromKeyboardEvent(e) {
@@ -83,7 +94,7 @@
         } else if (key === ' ') {
             charCode = 32;
         }
-        return { key, code, keyCode, charCode };
+        return { key, code, keyCode, charCode, shiftKey: Boolean(e.shiftKey) };
     }
 
     function formatKeyLabel(spec) {
@@ -310,8 +321,8 @@
     let buffMeRemainingSec = BUFF_ME_COOLDOWN_SEC;
     let buffMeWaitTicker = null;
     let buffMeCooldownTicker = null;
-    let buffMeTypeTimer = null;
-    let buffMeSendTimer = null;
+    let buffMeAfterEnterTimer = null;
+    let buffMeBeforeSendTimer = null;
 
     let soloBotEnabled = false;
     let mainCollapsed = true;
@@ -385,7 +396,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v3.4';
+    titleLabel.textContent = 'KuroMS Helper v3.5';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -1783,12 +1794,14 @@
         if (!spec || !spec.key) return;
         const keyCode = Number(spec.keyCode) || 0;
         const charCode = Number(spec.charCode) || 0;
+        const shiftKey = Boolean(spec.shiftKey);
         const keyOpts = {
             key: spec.key,
             code: spec.code || spec.key,
             keyCode,
             which: keyCode,
             charCode: type === 'keypress' ? charCode : 0,
+            shiftKey,
             repeat,
             bubbles: true,
             cancelable: true,
@@ -1816,7 +1829,7 @@
     }
 
     function dispatchEnterKey() {
-        dispatchSingleSpec(makeKeySpec('Enter', 'Enter', 13, 13));
+        dispatchSingleSpec(makeKeySpec('Enter', 'Enter', 13, 13, false));
     }
 
     function dispatchTextCommand(text) {
@@ -1828,10 +1841,47 @@
                 active.dispatchEvent(new Event('input', { bubbles: true }));
             }
         }
+
         for (let i = 0; i < text.length; i++) {
             const ch = text[i];
             const cc = ch.charCodeAt(0);
-            dispatchSingleSpec(makeKeySpec(ch, '', 0, cc));
+            const mapped = CHAR_KEY_MAP[ch] || { code: '', keyCode: 0, shiftKey: false };
+            const spec = makeKeySpec(ch, mapped.code, mapped.keyCode, cc, mapped.shiftKey);
+
+            if (mapped.shiftKey) {
+                dispatchKeySpec('keydown', makeKeySpec('Shift', 'ShiftLeft', 16, 0, true), false);
+            }
+            dispatchSingleSpec(spec);
+            if (mapped.shiftKey) {
+                dispatchKeySpec('keyup', makeKeySpec('Shift', 'ShiftLeft', 16, 0, false), false);
+            }
+
+            getKeyTargets().forEach((target) => {
+                try {
+                    if (typeof InputEvent === 'function') {
+                        target.dispatchEvent(
+                            new InputEvent('beforeinput', {
+                                inputType: 'insertText',
+                                data: ch,
+                                bubbles: true,
+                                cancelable: true,
+                                composed: true
+                            })
+                        );
+                        target.dispatchEvent(
+                            new InputEvent('input', {
+                                inputType: 'insertText',
+                                data: ch,
+                                bubbles: true,
+                                cancelable: false,
+                                composed: true
+                            })
+                        );
+                    }
+                } catch {
+                    // ignore
+                }
+            });
         }
     }
 
@@ -2268,7 +2318,7 @@
         (target) => target === echoCheckbox
     );
 
-    // --- Auto Buff Me (@buffme): wait 5s -> Enter -> @buffme -> Enter -> 1 hr cooldown ---
+    // --- Auto Buff Me (@buffme): wait 5s -> Enter -> wait 2s -> @buffme -> wait 2s -> Enter -> 1 hr cooldown ---
     function clearBuffMeTimers() {
         if (buffMeWaitTicker) {
             clearInterval(buffMeWaitTicker);
@@ -2278,13 +2328,13 @@
             clearInterval(buffMeCooldownTicker);
             buffMeCooldownTicker = null;
         }
-        if (buffMeTypeTimer) {
-            clearTimeout(buffMeTypeTimer);
-            buffMeTypeTimer = null;
+        if (buffMeAfterEnterTimer) {
+            clearTimeout(buffMeAfterEnterTimer);
+            buffMeAfterEnterTimer = null;
         }
-        if (buffMeSendTimer) {
-            clearTimeout(buffMeSendTimer);
-            buffMeSendTimer = null;
+        if (buffMeBeforeSendTimer) {
+            clearTimeout(buffMeBeforeSendTimer);
+            buffMeBeforeSendTimer = null;
         }
     }
 
@@ -2318,19 +2368,21 @@
     function executeBuffMeCommand() {
         if (!buffMeActive) return;
         dispatchEnterKey();
+        setBadgeState(buffMeBadge, true, 'Wait 2s');
 
-        buffMeTypeTimer = setTimeout(() => {
-            buffMeTypeTimer = null;
+        buffMeAfterEnterTimer = setTimeout(() => {
+            buffMeAfterEnterTimer = null;
             if (!buffMeActive) return;
             dispatchTextCommand(BUFF_ME_COMMAND_TEXT);
+            setBadgeState(buffMeBadge, true, 'Wait 2s');
 
-            buffMeSendTimer = setTimeout(() => {
-                buffMeSendTimer = null;
+            buffMeBeforeSendTimer = setTimeout(() => {
+                buffMeBeforeSendTimer = null;
                 if (!buffMeActive) return;
                 dispatchEnterKey();
                 startBuffMeCooldownTimer();
-            }, 60);
-        }, 60);
+            }, BUFF_ME_BEFORE_SEND_WAIT_MS);
+        }, BUFF_ME_AFTER_ENTER_WAIT_MS);
     }
 
     function runBuffMeSequence() {
