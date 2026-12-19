@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMarket Helper v3
+// @name         KuroMarket Helper v3.1
 // @namespace    http://tampermonkey.net/
-// @version      24.0
-// @description  KuroMarket Helper v3: synced search box below Total, Search button, polished purple card with CH/FM/SELLER banner, /5 gem cap, grouped +N socket stats
+// @version      3.1
+// @description  KuroMarket Helper v3.1: FA search bar synced with page, Total below Top Search, 1. numbering, scroll stats without 100% success rate, clean purple cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -25,6 +25,7 @@
   const STORAGE_KEY = 'tm_kfm_latest_search_v1';
   const AUTO_REFRESH_MS = 60 * 1000;
   const PP_LOGO_URL = 'https://playkuro.com/game-assets/item/5676e1f9a8d7/4310000.png';
+  const SEARCH_PLACEHOLDER = 'Item name or ID, e.g. Zakum Helmet';
   const TOP_SEARCH_ITEMS = [
     'Superior Chaos Scroll 1',
     'Superior Chaos Scroll 2',
@@ -256,11 +257,7 @@
     const searchInput = document.querySelector(SEARCH_INPUT_SELECTOR);
     const autoCheckbox = document.getElementById('tm-auto-refresh-chk');
 
-    const activeQuery = panelSearch
-      ? panelSearch.value
-      : searchInput
-        ? searchInput.value
-        : '';
+    const activeQuery = panelSearch ? panelSearch.value : searchInput ? searchInput.value : '';
 
     const payload = {
       stat1: stat1Select ? stat1Select.value : 'INT',
@@ -420,6 +417,17 @@
       return 'Weapon ATT';
     }
     return mapped;
+  }
+
+  function isAllowedScrollStat(canonStat) {
+    return (
+      canonStat === 'INT' ||
+      canonStat === 'STR' ||
+      canonStat === 'DEX' ||
+      canonStat === 'LUK' ||
+      canonStat === 'Weapon ATT' ||
+      canonStat === 'Magic ATT'
+    );
   }
 
   function shortListStatLabel(canonStat) {
@@ -858,29 +866,24 @@
       return '';
     }
 
-    const rateHtml =
-      data.successRate !== undefined
-        ? `<div style="color:#cbd5e1;font-size:12px;margin-bottom:5px;">Success rate: ${escapeHtml(data.successRate)}%</div>`
-        : '';
-
     const statLines = Array.isArray(data.stats)
       ? data.stats
           .filter((s) => s && s.stat && s.value !== undefined)
           .map((s) => {
-            const label = escapeHtml(normalizeStatCode(s.stat));
+            const canon = normalizeStatCode(s.stat);
+            if (!isAllowedScrollStat(canon)) return '';
+            const label = escapeHtml(canon);
             const num = Number(s.value);
             const formattedVal = !Number.isNaN(num) && num > 0 ? `+${num}` : escapeHtml(s.value);
             return `<div style="color:#4ade80;font-weight:700;font-size:13px;line-height:1.48;">${label} ${formattedVal}</div>`;
           })
+          .filter(Boolean)
           .join('')
       : '';
 
-    return `
-      <div>
-        ${rateHtml}
-        ${statLines}
-      </div>
-    `;
+    if (!statLines) return '';
+
+    return `<div>${statLines}</div>`;
   }
 
   function getFilterCriteria() {
@@ -1016,7 +1019,7 @@
       ].join('');
 
       const rankSpan = document.createElement('span');
-      rankSpan.textContent = `${rankNum}#`;
+      rankSpan.textContent = `${rankNum}.`;
       rankSpan.style.cssText = 'color:#38bdf8;font-weight:700;flex-shrink:0;';
 
       const statSpan = document.createElement('span');
@@ -1336,7 +1339,7 @@
       'position:fixed;',
       'top:84px;',
       'right:20px;',
-      'width:296px;',
+      'width:304px;',
       'z-index:999999;',
       'background:rgba(15,23,42,0.97);',
       'border:1px solid #334155;',
@@ -1358,7 +1361,7 @@
 
     panel.innerHTML = `
       <div id="tm-kfm-drag-handle" style="padding:8px 10px;background:#1e293b;border-bottom:1px solid #334155;cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;">
-        <span>KuroMarket Helper v3</span>
+        <span>KuroMarket Helper v3.1</span>
         <button id="tm-collapse-btn" type="button" title="Collapse filter panel" style="width:22px;height:22px;line-height:1;background:#0f172a;color:#cbd5e1;border:1px solid #475569;border-radius:4px;cursor:pointer;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;">−</button>
       </div>
 
@@ -1387,12 +1390,10 @@
           </div>
         </div>
 
-        <div style="padding:7px 8px;background:#0f172a;border:1px solid #1e293b;border-radius:5px;display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-weight:700;color:#38bdf8;">Total : <span id="tm-match-total" style="color:#4ade80;">0</span></span>
-          <span id="tm-match-step" style="font-size:11px;color:#94a3b8;">0 / 0</span>
+        <div style="display:flex;align-items:center;gap:8px;padding:7px 10px;background:#070b14;border:1px solid #b45309;border-radius:4px;">
+          <i class="fas fa-search" aria-hidden="true" style="color:#d97706;font-size:12px;flex-shrink:0;"></i>
+          <input id="tm-panel-search" type="search" autocomplete="off" placeholder="${escapeHtml(SEARCH_PLACEHOLDER)}" style="flex:1;min-width:0;background:transparent;border:none;color:#f8fafc;font-size:12px;outline:none;" />
         </div>
-
-        <input id="tm-panel-search" type="text" placeholder="Type to search item..." style="width:100%;box-sizing:border-box;padding:6px 8px;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:5px;font-size:12px;outline:none;" />
 
         <div style="display:flex;gap:6px;">
           <button id="tm-search-again-btn" type="button" style="flex:1;padding:7px 10px;background:#0284c7;color:#f8fafc;font-weight:700;border:none;border-radius:5px;cursor:pointer;font-size:12px;">
@@ -1418,6 +1419,11 @@
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
             ${topSearchButtonsHtml}
           </div>
+        </div>
+
+        <div style="padding:7px 8px;background:#0f172a;border:1px solid #1e293b;border-radius:5px;display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-weight:700;color:#38bdf8;">Total : <span id="tm-match-total" style="color:#4ade80;">0</span></span>
+          <span id="tm-match-step" style="font-size:11px;color:#94a3b8;">0 / 0</span>
         </div>
 
         <div style="border-top:1px solid #1e293b;padding-top:7px;">
