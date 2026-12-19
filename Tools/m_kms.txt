@@ -1,9 +1,11 @@
 // ==UserScript==
 // @name         Kuro Market Clean Cards + Gems Full Stats + Filter, Quick Search & Auto Refresh
 // @namespace    http://tampermonkey.net/
-// @version      22.0
-// @description  Polished unified purple card with CH/FM/SELLER banner, keeps scroll stats, removes duplicate equipment/stimulator stat block when gems exist, 1,3,5,2,4 socket order + range tags
+// @version      23.0
+// @description  Polished unified purple card with CH/FM/SELLER banner, no item sub-header, /5 gem cap display, grouped +N STAT1, STAT2 socket lines, 1,3,5,2,4 socket order + range tags
 // @match        https://playkuro.com/market*
+// @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
+// @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @run-at       document-idle
 // @grant        none
 // ==/UserScript==
@@ -105,10 +107,10 @@
 
   function escapeHtml(str) {
     return String(str ?? '')
-      .replace(/&/g, '&')
-      .replace(/</g, '<')
-      .replace(/>/g, '>')
-      .replace(/"/g, '"');
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   function applyCollapseState(collapsed, shouldSave = true) {
@@ -446,7 +448,7 @@
       '';
 
     const bannerText = `${chLabel} ➜ ${fmLabel} ➜ ${(seller || itemName || 'ITEM').toUpperCase()}`;
-    return { bannerText, itemName };
+    return { bannerText };
   }
 
   function findScrollData(el) {
@@ -538,6 +540,58 @@
     });
   }
 
+  function formatGroupedSocketStats(statsText) {
+    const raw = String(statsText || '').trim();
+    if (!raw) return '';
+
+    const parts = raw
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    const parsed = [];
+    let allMatched = true;
+
+    for (const part of parts) {
+      let m = part.match(/^([A-Za-z0-9. ]+?)\s*([+-]\d+)$/);
+      if (m) {
+        parsed.push({ stat: m[1].trim(), val: m[2].trim() });
+        continue;
+      }
+      m = part.match(/^([+-]\d+)\s+([A-Za-z0-9. ]+?)$/);
+      if (m) {
+        parsed.push({ stat: m[2].trim(), val: m[1].trim() });
+        continue;
+      }
+      allMatched = false;
+      break;
+    }
+
+    if (!allMatched || !parsed.length) return raw;
+
+    const groups = [];
+    const groupMap = new Map();
+
+    for (const item of parsed) {
+      if (!groupMap.has(item.val)) {
+        const arr = [];
+        groupMap.set(item.val, arr);
+        groups.push({ val: item.val, stats: arr });
+      }
+      groupMap.get(item.val).push(item.stat);
+    }
+
+    return groups.map((g) => `${g.val} ${g.stats.join(', ')}`).join(', ');
+  }
+
+  function normalizeGemTitle(title, usedCount, maxCount) {
+    const base = String(title || 'SUPERIOR GEMS')
+      .replace(/\s*\(\d+\s*\/\s*\d+\)\s*$/, '')
+      .trim() || 'SUPERIOR GEMS';
+    const effectiveMax = Math.max(5, Number(maxCount) || 0, Number(usedCount) || 0);
+    return `${base} (${usedCount}/${effectiveMax})`;
+  }
+
   function extractGemDataFromFiber(el) {
     if (!el) return null;
     const fk = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
@@ -581,7 +635,7 @@
             title: obj.title || obj.gemsTitle || 'SUPERIOR GEMS',
             summary: obj.summary || obj.totalStatsText || obj.gemsSummary || '',
             used: obj.used ?? obj.gemCount ?? socketsArr.length,
-            max: obj.max ?? obj.maxGems ?? socketsArr.length,
+            max: obj.max ?? obj.maxGems ?? 5,
             sockets: socketsArr,
           };
         }
@@ -621,7 +675,8 @@
           ? ` <span style="color:#facc15;font-weight:700;">(${escapeHtml(rangeTag)})</span>`
           : '';
         const label = `${escapeHtml(sock.label || '')}${rangeHtml}`;
-        const stats = escapeHtml(sock.stats || '');
+        const groupedStats = formatGroupedSocketStats(sock.stats || '');
+        const stats = escapeHtml(groupedStats);
         return `
           <div style="margin-top:8px;">
             <div style="color:#f8fafc;font-weight:700;font-size:12.5px;line-height:1.35;">${label}</div>
@@ -639,9 +694,8 @@
   }
 
   function buildGemHtmlFromFiber(gemData) {
-    const used = gemData.used ?? gemData.sockets.length;
-    const max = gemData.max ?? gemData.sockets.length;
-    const title = `${gemData.title || 'SUPERIOR GEMS'} (${used}/${max})`;
+    const used = gemData.sockets.length || Number(gemData.used) || 0;
+    const title = normalizeGemTitle(gemData.title, used, gemData.max);
 
     const sockets = gemData.sockets
       .map((sock, i) => {
@@ -679,7 +733,7 @@
 
     if (!lines.length) return '';
 
-    const title = lines[0];
+    const rawTitle = lines[0];
     let summary = '';
     const sockets = [];
     let current = null;
@@ -704,6 +758,11 @@
       }
     }
     if (current) sockets.push(current);
+
+    const titleMatch = rawTitle.match(/\((\d+)\s*\/\s*(\d+)\)/);
+    const usedCount = sockets.length || (titleMatch ? Number(titleMatch[1]) : 0);
+    const maxCount = titleMatch ? Number(titleMatch[2]) : 5;
+    const title = normalizeGemTitle(rawTitle, usedCount, maxCount);
 
     return renderPrettyGemSection({ title, summary, sockets });
   }
@@ -762,14 +821,10 @@
     };
   }
 
-  function buildScrollSectionHtml(data, itemName, hasGemSection) {
-    const subHeaderHtml = itemName
-      ? `<div style="font-weight:700;color:#e2e8f0;font-size:12.5px;text-align:center;padding-bottom:6px;margin-bottom:${hasGemSection ? '0' : '7px'};border-bottom:${hasGemSection ? 'none' : '1px solid rgba(168,85,247,0.25)'};">${escapeHtml(itemName)}</div>`
-      : '';
-
+  function buildScrollSectionHtml(data, hasGemSection) {
     // When an item has gems, omit the duplicated equipment/stimulator stat block
     if (hasGemSection) {
-      return `<div>${subHeaderHtml}</div>`;
+      return '';
     }
 
     const rateHtml =
@@ -791,7 +846,6 @@
 
     return `
       <div>
-        ${subHeaderHtml}
         ${rateHtml}
         ${statLines}
       </div>
@@ -1075,14 +1129,10 @@
     row.querySelectorAll('.tm-kfm-gems-card, .tm-kfm-cards-row').forEach((el) => el.remove());
     const existingCards = Array.from(row.querySelectorAll('.tm-kfm-card'));
 
-    const { bannerText, itemName } = extractRowMeta(row, itemCell, scrollData);
+    const { bannerText } = extractRowMeta(row, itemCell, scrollData);
     const gemHtml = getGemHtmlForRow(row, itemCell);
     const hasGemSection = Boolean(gemHtml);
-    const scrollHtml = scrollData
-      ? buildScrollSectionHtml(scrollData, itemName, hasGemSection)
-      : itemName && !hasGemSection
-        ? `<div style="font-weight:700;color:#e2e8f0;font-size:12.5px;text-align:center;">${escapeHtml(itemName)}</div>`
-        : '';
+    const scrollHtml = scrollData ? buildScrollSectionHtml(scrollData, hasGemSection) : '';
 
     const host =
       (itemCell && itemCell.parentElement && itemCell.parentElement.tagName === 'TD'
