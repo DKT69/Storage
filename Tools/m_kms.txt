@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMarket Helper v3.1
+// @name         KuroMarket Helper v3.2
 // @namespace    http://tampermonkey.net/
-// @version      3.1
-// @description  KuroMarket Helper v3.1: FA search bar synced with page, Total below Top Search, 1. numbering, scroll stats without 100% success rate, clean purple cards
+// @version      3.2
+// @description  KuroMarket Helper v3.2: modern slate-glass UI theme, 10-row visible match list, FA search bar synced with page, Total below Top Search, 1. numbering, clean cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -32,6 +32,28 @@
     'Superior Chaos Scroll 3',
     'Superior Chaos Scroll 4',
   ];
+
+  // Modern slate-glass palette (Linear / Raycast / GitHub Dark inspired)
+  const UI = {
+    panelBg: 'rgba(11, 15, 23, 0.94)',
+    surfaceBg: 'rgba(17, 24, 39, 0.88)',
+    headerBg: 'linear-gradient(180deg, rgba(30, 41, 59, 0.95) 0%, rgba(15, 23, 42, 0.95) 100%)',
+    inputBg: 'rgba(15, 23, 42, 0.9)',
+    border: 'rgba(148, 163, 184, 0.18)',
+    borderStrong: 'rgba(148, 163, 184, 0.32)',
+    accent: '#6366f1',
+    accentHover: '#4f46e5',
+    accentSoft: 'rgba(99, 102, 241, 0.16)',
+    sky: '#38bdf8',
+    skySoft: 'rgba(56, 189, 248, 0.14)',
+    emerald: '#34d399',
+    amber: '#fbbf24',
+    text: '#f1f5f9',
+    muted: '#94a3b8',
+    cardBg: 'rgba(11, 15, 23, 0.97)',
+    cardBorder: 'rgba(129, 140, 248, 0.45)',
+    bannerGrad: 'linear-gradient(90deg, #4f46e5 0%, #6366f1 55%, #0ea5e9 100%)',
+  };
 
   const SOCKET_ORDER = [1, 3, 5, 2, 4];
 
@@ -124,7 +146,7 @@
       bodyEl.style.display = isCollapsed ? 'none' : 'flex';
     }
     if (handle) {
-      handle.style.borderBottom = isCollapsed ? 'none' : '1px solid #334155';
+      handle.style.borderBottom = isCollapsed ? 'none' : `1px solid ${UI.border}`;
     }
     if (toggleBtn) {
       toggleBtn.textContent = isCollapsed ? '+' : '−';
@@ -705,29 +727,29 @@
     const orderedSockets = sortSocketsCustom(sockets);
 
     const summaryHtml = summary
-      ? `<div style="color:#4ade80;font-weight:700;font-size:12px;text-align:center;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid rgba(168,85,247,0.25);">${escapeHtml(summary)}</div>`
+      ? `<div style="color:${UI.emerald};font-weight:700;font-size:12px;text-align:center;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid ${UI.border};">${escapeHtml(summary)}</div>`
       : '';
 
     const socketsHtml = orderedSockets
       .map((sock) => {
         const rangeTag = getSocketRangeTag(sock.socketNum, sock.gemName || sock.label);
         const rangeHtml = rangeTag
-          ? ` <span style="color:#facc15;font-weight:700;">(${escapeHtml(rangeTag)})</span>`
+          ? ` <span style="color:${UI.amber};font-weight:700;">(${escapeHtml(rangeTag)})</span>`
           : '';
         const label = `${escapeHtml(sock.label || '')}${rangeHtml}`;
         const groupedStats = formatGroupedSocketStats(sock.stats || '');
         const stats = escapeHtml(groupedStats);
         return `
           <div style="margin-top:8px;">
-            <div style="color:#f8fafc;font-weight:700;font-size:12.5px;line-height:1.35;">${label}</div>
-            ${stats ? `<div style="color:#c084fc;font-weight:700;font-size:12px;line-height:1.4;margin-top:1px;">${stats}</div>` : ''}
+            <div style="color:${UI.text};font-weight:700;font-size:12.5px;line-height:1.35;">${label}</div>
+            ${stats ? `<div style="color:#a5b4fc;font-weight:700;font-size:12px;line-height:1.4;margin-top:1px;">${stats}</div>` : ''}
           </div>
         `;
       })
       .join('');
 
     return `
-      <div style="font-weight:800;letter-spacing:0.8px;color:#f8fafc;font-size:13px;text-align:center;margin-bottom:6px;">${escapeHtml(title)}</div>
+      <div style="font-weight:800;letter-spacing:0.8px;color:${UI.text};font-size:13px;text-align:center;margin-bottom:6px;">${escapeHtml(title)}</div>
       ${summaryHtml}
       ${socketsHtml}
     `;
@@ -875,7 +897,7 @@
             const label = escapeHtml(canon);
             const num = Number(s.value);
             const formattedVal = !Number.isNaN(num) && num > 0 ? `+${num}` : escapeHtml(s.value);
-            return `<div style="color:#4ade80;font-weight:700;font-size:13px;line-height:1.48;">${label} ${formattedVal}</div>`;
+            return `<div style="color:${UI.emerald};font-weight:700;font-size:13px;line-height:1.48;">${label} ${formattedVal}</div>`;
           })
           .filter(Boolean)
           .join('')
@@ -952,16 +974,16 @@
   function highlightActiveRow(row) {
     document.querySelectorAll('.tm-row-active-jump').forEach((el) => {
       el.classList.remove('tm-row-active-jump');
-      el.style.outline = el.classList.contains('tm-row-match') ? '1px solid rgba(56, 189, 248, 0.55)' : '';
+      el.style.outline = el.classList.contains('tm-row-match') ? `1px solid ${UI.skySoft}` : '';
       el.style.backgroundColor = el.classList.contains('tm-row-match')
-        ? 'rgba(56, 189, 248, 0.06)'
+        ? 'rgba(56, 189, 248, 0.05)'
         : '';
     });
 
     if (row) {
       row.classList.add('tm-row-active-jump');
-      row.style.outline = '2px solid #4ade80';
-      row.style.backgroundColor = 'rgba(74, 222, 128, 0.14)';
+      row.style.outline = `2px solid ${UI.emerald}`;
+      row.style.backgroundColor = 'rgba(52, 211, 153, 0.12)';
     }
   }
 
@@ -990,7 +1012,7 @@
     if (!matchedEntries.length) {
       const empty = document.createElement('div');
       empty.textContent = 'No matching items';
-      empty.style.cssText = 'padding:8px;color:#64748b;font-size:11px;text-align:center;';
+      empty.style.cssText = `padding:10px;color:${UI.muted};font-size:11px;text-align:center;`;
       listContainer.appendChild(empty);
       return;
     }
@@ -1003,24 +1025,27 @@
 
       itemBtn.style.cssText = [
         'width:100%;',
+        'height:30px;',
+        'box-sizing:border-box;',
         'text-align:left;',
-        'padding:6px 8px;',
+        'padding:0 9px;',
         'border:none;',
-        'border-bottom:1px solid #1e293b;',
+        `border-bottom:1px solid ${UI.border};`,
         'cursor:pointer;',
         'font-size:11px;',
-        'line-height:1.35;',
+        'line-height:1;',
         'display:flex;',
         'align-items:center;',
         'gap:5px;',
+        'transition:background 0.12s ease;',
         isActive
-          ? 'background:rgba(74,222,128,0.18);color:#86efac;font-weight:700;'
-          : 'background:transparent;color:#e2e8f0;font-weight:500;',
+          ? `background:rgba(52,211,153,0.16);color:#a7f3d0;font-weight:700;`
+          : `background:transparent;color:${UI.text};font-weight:500;`,
       ].join('');
 
       const rankSpan = document.createElement('span');
       rankSpan.textContent = `${rankNum}.`;
-      rankSpan.style.cssText = 'color:#38bdf8;font-weight:700;flex-shrink:0;';
+      rankSpan.style.cssText = `color:${UI.sky};font-weight:700;flex-shrink:0;`;
 
       const statSpan = document.createElement('span');
       statSpan.textContent = formatStatSummary(entry, criteria);
@@ -1028,7 +1053,7 @@
 
       const arrowSpan = document.createElement('span');
       arrowSpan.textContent = '➜';
-      arrowSpan.style.cssText = 'color:#94a3b8;flex-shrink:0;';
+      arrowSpan.style.cssText = `color:${UI.muted};flex-shrink:0;`;
 
       const logoImg = document.createElement('img');
       logoImg.src = PP_LOGO_URL;
@@ -1037,7 +1062,7 @@
 
       const priceSpan = document.createElement('span');
       priceSpan.textContent = `${entry.priceFormatted} PP`;
-      priceSpan.style.cssText = 'color:#fbbf24;font-weight:600;flex-shrink:0;';
+      priceSpan.style.cssText = `color:${UI.amber};font-weight:600;flex-shrink:0;`;
 
       itemBtn.appendChild(rankSpan);
       itemBtn.appendChild(statSpan);
@@ -1075,8 +1100,8 @@
           priceFormatted: priceInfo.priceFormatted,
         });
         row.classList.add('tm-row-match');
-        row.style.outline = '1px solid rgba(56, 189, 248, 0.55)';
-        row.style.backgroundColor = 'rgba(56, 189, 248, 0.06)';
+        row.style.outline = `1px solid ${UI.skySoft}`;
+        row.style.backgroundColor = 'rgba(56, 189, 248, 0.05)';
       }
     }
 
@@ -1190,22 +1215,32 @@
     if (!badge) {
       badge = document.createElement('div');
       badge.className = 'tm-kfm-card';
-      badge.style.cssText =
-        'margin-top:9px;min-width:290px;max-width:420px;border:1px solid rgba(168,85,247,0.65);background:rgba(12,17,30,0.97);font-size:12.5px;line-height:1.45;border-radius:8px;overflow:hidden;box-shadow:0 8px 22px rgba(0,0,0,0.5);';
+      badge.style.cssText = [
+        'margin-top:9px;',
+        'min-width:290px;',
+        'max-width:420px;',
+        `border:1px solid ${UI.cardBorder};`,
+        `background:${UI.cardBg};`,
+        'font-size:12.5px;',
+        'line-height:1.45;',
+        'border-radius:10px;',
+        'overflow:hidden;',
+        'box-shadow:0 10px 26px rgba(2,6,23,0.65);',
+      ].join('');
       host.appendChild(badge);
     } else if (badge.parentElement !== host) {
       host.appendChild(badge);
     }
 
     const bannerHtml = `
-      <div style="background:linear-gradient(90deg,#7c3aed 0%,#9333ea 55%,#a855f7 100%);color:#ffffff;font-weight:800;font-size:12px;letter-spacing:0.6px;padding:7px 12px;text-align:center;text-shadow:0 1px 2px rgba(0,0,0,0.35);">
+      <div style="background:${UI.bannerGrad};color:#ffffff;font-weight:800;font-size:12px;letter-spacing:0.6px;padding:7px 12px;text-align:center;text-shadow:0 1px 2px rgba(0,0,0,0.3);">
         ${escapeHtml(bannerText)}
       </div>
     `;
 
     const divider =
       scrollHtml && gemHtml
-        ? '<div style="border-top:1px solid rgba(168,85,247,0.28);margin:10px 0;"></div>'
+        ? `<div style="border-top:1px solid ${UI.border};margin:10px 0;"></div>`
         : '';
 
     const bodyHtml = `
@@ -1341,11 +1376,12 @@
       'right:20px;',
       'width:304px;',
       'z-index:999999;',
-      'background:rgba(15,23,42,0.97);',
-      'border:1px solid #334155;',
-      'border-radius:8px;',
-      'box-shadow:0 10px 25px rgba(0,0,0,0.55);',
-      'color:#f8fafc;',
+      `background:${UI.panelBg};`,
+      'backdrop-filter:blur(12px);',
+      `border:1px solid ${UI.borderStrong};`,
+      'border-radius:10px;',
+      'box-shadow:0 18px 40px rgba(2,6,23,0.72);',
+      `color:${UI.text};`,
       'font-family:system-ui,-apple-system,sans-serif;',
       'font-size:12px;',
       'overflow:hidden;',
@@ -1353,67 +1389,67 @@
 
     const topSearchButtonsHtml = TOP_SEARCH_ITEMS.map(
       (label) => `
-        <button type="button" class="tm-top-search-btn" data-query="${label}" style="padding:5px 7px;background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:4px;cursor:pointer;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+        <button type="button" class="tm-top-search-btn" data-query="${label}" style="padding:6px 8px;background:${UI.surfaceBg};color:${UI.text};border:1px solid ${UI.border};border-radius:6px;cursor:pointer;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
           ${label}
         </button>
       `
     ).join('');
 
     panel.innerHTML = `
-      <div id="tm-kfm-drag-handle" style="padding:8px 10px;background:#1e293b;border-bottom:1px solid #334155;cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;">
-        <span>KuroMarket Helper v3.1</span>
-        <button id="tm-collapse-btn" type="button" title="Collapse filter panel" style="width:22px;height:22px;line-height:1;background:#0f172a;color:#cbd5e1;border:1px solid #475569;border-radius:4px;cursor:pointer;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;">−</button>
+      <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;">
+        <span>KuroMarket Helper v3.2</span>
+        <button id="tm-collapse-btn" type="button" title="Collapse filter panel" style="width:22px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:6px;cursor:pointer;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;">−</button>
       </div>
 
       <div id="tm-kfm-body" style="padding:10px;display:flex;flex-direction:column;gap:9px;">
         <div>
-          <label style="display:block;color:#cbd5e1;font-size:11px;margin-bottom:4px;">Primary Stat (1–20)</label>
+          <label style="display:block;color:${UI.muted};font-size:11px;margin-bottom:4px;">Primary Stat (1–20)</label>
           <div style="display:flex;gap:6px;">
-            <select id="tm-stat1-select" style="flex:1;padding:5px 6px;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;font-size:12px;">
+            <select id="tm-stat1-select" style="flex:1;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:6px;font-size:12px;outline:none;">
               <option value="INT">INT</option>
               <option value="STR">STR</option>
               <option value="DEX">DEX</option>
               <option value="LUK">LUK</option>
             </select>
-            <input id="tm-stat1-val" type="number" min="1" max="20" placeholder="1-20" style="width:68px;padding:5px 6px;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;font-size:12px;" />
+            <input id="tm-stat1-val" type="number" min="1" max="20" placeholder="1-20" style="width:68px;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:6px;font-size:12px;outline:none;" />
           </div>
         </div>
 
         <div>
-          <label style="display:block;color:#cbd5e1;font-size:11px;margin-bottom:4px;">Attack Stat (1–10)</label>
+          <label style="display:block;color:${UI.muted};font-size:11px;margin-bottom:4px;">Attack Stat (1–10)</label>
           <div style="display:flex;gap:6px;">
-            <select id="tm-stat2-select" style="flex:1;padding:5px 6px;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;font-size:12px;">
+            <select id="tm-stat2-select" style="flex:1;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:6px;font-size:12px;outline:none;">
               <option value="Magic ATT">Magic ATT</option>
               <option value="Weapon ATT">Weapon ATT</option>
             </select>
-            <input id="tm-stat2-val" type="number" min="1" max="10" placeholder="1-10" style="width:68px;padding:5px 6px;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;font-size:12px;" />
+            <input id="tm-stat2-val" type="number" min="1" max="10" placeholder="1-10" style="width:68px;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:6px;font-size:12px;outline:none;" />
           </div>
         </div>
 
-        <div style="display:flex;align-items:center;gap:8px;padding:7px 10px;background:#070b14;border:1px solid #b45309;border-radius:4px;">
-          <i class="fas fa-search" aria-hidden="true" style="color:#d97706;font-size:12px;flex-shrink:0;"></i>
-          <input id="tm-panel-search" type="search" autocomplete="off" placeholder="${escapeHtml(SEARCH_PLACEHOLDER)}" style="flex:1;min-width:0;background:transparent;border:none;color:#f8fafc;font-size:12px;outline:none;" />
+        <div id="tm-search-box-wrap" style="display:flex;align-items:center;gap:8px;padding:7px 10px;background:${UI.inputBg};border:1px solid ${UI.borderStrong};border-radius:6px;transition:border-color 0.15s ease,box-shadow 0.15s ease;">
+          <i class="fas fa-search" aria-hidden="true" style="color:${UI.sky};font-size:12px;flex-shrink:0;"></i>
+          <input id="tm-panel-search" type="search" autocomplete="off" placeholder="${escapeHtml(SEARCH_PLACEHOLDER)}" style="flex:1;min-width:0;background:transparent;border:none;color:${UI.text};font-size:12px;outline:none;" />
         </div>
 
         <div style="display:flex;gap:6px;">
-          <button id="tm-search-again-btn" type="button" style="flex:1;padding:7px 10px;background:#0284c7;color:#f8fafc;font-weight:700;border:none;border-radius:5px;cursor:pointer;font-size:12px;">
+          <button id="tm-search-again-btn" type="button" style="flex:1;padding:7px 10px;background:${UI.accent};color:#ffffff;font-weight:700;border:none;border-radius:6px;cursor:pointer;font-size:12px;">
             Search
           </button>
-          <button id="tm-clear-btn" type="button" style="padding:7px 10px;background:#334155;color:#e2e8f0;font-weight:600;border:none;border-radius:5px;cursor:pointer;font-size:11px;">
+          <button id="tm-clear-btn" type="button" style="padding:7px 10px;background:${UI.surfaceBg};color:${UI.text};font-weight:600;border:1px solid ${UI.border};border-radius:6px;cursor:pointer;font-size:11px;">
             Reset
           </button>
         </div>
 
-        <label style="display:flex;align-items:center;justify-content:space-between;padding:6px 8px;background:#0f172a;border:1px solid #1e293b;border-radius:5px;cursor:pointer;font-size:11px;color:#cbd5e1;">
+        <label style="display:flex;align-items:center;justify-content:space-between;padding:6px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:6px;cursor:pointer;font-size:11px;color:${UI.muted};">
           <span style="display:flex;align-items:center;gap:6px;font-weight:600;">
-            <input id="tm-auto-refresh-chk" type="checkbox" style="width:13px;height:13px;accent-color:#38bdf8;cursor:pointer;" />
+            <input id="tm-auto-refresh-chk" type="checkbox" style="width:13px;height:13px;accent-color:${UI.accent};cursor:pointer;" />
             <span>Auto Search Again (1 Min)</span>
           </span>
-          <span id="tm-auto-countdown" style="color:#38bdf8;font-weight:700;font-size:10.5px;"></span>
+          <span id="tm-auto-countdown" style="color:${UI.sky};font-weight:700;font-size:10.5px;"></span>
         </label>
 
-        <div style="border-top:1px solid #1e293b;padding-top:7px;">
-          <div style="font-size:11px;font-weight:700;color:#cbd5e1;margin-bottom:5px;">
+        <div style="border-top:1px solid ${UI.border};padding-top:7px;">
+          <div style="font-size:11px;font-weight:700;color:${UI.muted};margin-bottom:5px;">
             <span>Top Search</span>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
@@ -1421,19 +1457,19 @@
           </div>
         </div>
 
-        <div style="padding:7px 8px;background:#0f172a;border:1px solid #1e293b;border-radius:5px;display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-weight:700;color:#38bdf8;">Total : <span id="tm-match-total" style="color:#4ade80;">0</span></span>
-          <span id="tm-match-step" style="font-size:11px;color:#94a3b8;">0 / 0</span>
+        <div style="padding:7px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:6px;display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-weight:700;color:${UI.sky};">Total : <span id="tm-match-total" style="color:${UI.emerald};">0</span></span>
+          <span id="tm-match-step" style="font-size:11px;color:${UI.muted};">0 / 0</span>
         </div>
 
-        <div style="border-top:1px solid #1e293b;padding-top:7px;">
-          <div style="font-size:11px;font-weight:700;color:#cbd5e1;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:20px;">
-            <span id="tm-list-title" style="display:none;padding:2px 7px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.35);border-radius:4px;color:#7dd3fc;font-size:11px;font-weight:700;letter-spacing:0.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
-            <button id="tm-price-sort-btn" type="button" style="margin-left:auto;padding:2px 7px;background:#1e293b;color:#fbbf24;border:1px solid #475569;border-radius:4px;cursor:pointer;font-size:10px;font-weight:700;flex-shrink:0;">
+        <div style="border-top:1px solid ${UI.border};padding-top:7px;">
+          <div style="font-size:11px;font-weight:700;color:${UI.muted};margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:20px;">
+            <span id="tm-list-title" style="display:none;padding:2px 8px;background:${UI.accentSoft};border:1px solid rgba(129,140,248,0.4);border-radius:5px;color:#c7d2fe;font-size:11px;font-weight:700;letter-spacing:0.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+            <button id="tm-price-sort-btn" type="button" style="margin-left:auto;padding:2px 8px;background:${UI.surfaceBg};color:${UI.amber};border:1px solid ${UI.border};border-radius:5px;cursor:pointer;font-size:10px;font-weight:700;flex-shrink:0;">
               Price ↑
             </button>
           </div>
-          <div id="tm-matches-list" style="max-height:360px;overflow-y:auto;background:#0f172a;border:1px solid #1e293b;border-radius:5px;"></div>
+          <div id="tm-matches-list" style="height:300px;max-height:300px;overflow-y:auto;background:${UI.inputBg};border:1px solid ${UI.border};border-radius:6px;"></div>
         </div>
       </div>
     `;
@@ -1448,6 +1484,7 @@
     const stat1Input = document.getElementById('tm-stat1-val');
     const stat2Select = document.getElementById('tm-stat2-select');
     const stat2Input = document.getElementById('tm-stat2-val');
+    const searchWrap = document.getElementById('tm-search-box-wrap');
     const panelSearch = document.getElementById('tm-panel-search');
     const clearBtn = document.getElementById('tm-clear-btn');
     const searchAgainBtn = document.getElementById('tm-search-again-btn');
@@ -1493,6 +1530,20 @@
 
     [stat1Input, stat2Input].forEach((el) => {
       el.addEventListener('input', clampAndSave);
+    });
+
+    panelSearch.addEventListener('focus', () => {
+      if (searchWrap) {
+        searchWrap.style.borderColor = UI.sky;
+        searchWrap.style.boxShadow = `0 0 0 2px ${UI.skySoft}`;
+      }
+    });
+
+    panelSearch.addEventListener('blur', () => {
+      if (searchWrap) {
+        searchWrap.style.borderColor = UI.borderStrong;
+        searchWrap.style.boxShadow = 'none';
+      }
     });
 
     panelSearch.addEventListener('input', () => {
