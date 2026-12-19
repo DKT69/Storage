@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMarket Helper v3.3
+// @name         KuroMarket Helper v3.4
 // @namespace    http://tampermonkey.net/
-// @version      3.3
-// @description  KuroMarket Helper v3.3: violet/magenta aura UI, auto-hide empty match list, scroll-to-top on search, centered Top Search buttons
+// @version      3.4
+// @description  KuroMarket Helper v3.4: header theme switcher (Light/Dark), recoded crisp white aura UI, auto-hide empty match list, scroll-to-top on search, centered Top Search buttons
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -33,28 +33,77 @@
     'Superior Chaos Scroll 4',
   ];
 
-  // Violet / magenta Aura dark theme
-  const UI = {
-    panelBg: 'rgba(9, 5, 16, 0.95)',
-    surfaceBg: 'rgba(22, 11, 38, 0.86)',
-    headerBg: 'linear-gradient(180deg, rgba(46, 16, 84, 0.95) 0%, rgba(18, 8, 32, 0.96) 100%)',
-    inputBg: 'rgba(13, 6, 24, 0.92)',
-    border: 'rgba(192, 132, 252, 0.22)',
-    borderStrong: 'rgba(217, 70, 239, 0.45)',
-    accentGrad: 'linear-gradient(90deg, #7c3aed 0%, #a855f7 52%, #d946ef 100%)',
-    accentGlow: '0 0 18px rgba(168, 85, 247, 0.55), 0 0 6px rgba(217, 70, 239, 0.4)',
-    panelAura:
-      '0 0 36px rgba(147, 51, 234, 0.36), 0 0 14px rgba(217, 70, 239, 0.22), 0 18px 42px rgba(4, 2, 10, 0.85)',
-    sky: '#e879f9',
-    skySoft: 'rgba(217, 70, 239, 0.18)',
-    emerald: '#4ade80',
-    amber: '#facc15',
-    text: '#faf5ff',
-    muted: '#c4b5fd',
-    cardBg: 'rgba(10, 5, 18, 0.97)',
-    cardBorder: 'rgba(217, 70, 239, 0.52)',
-    bannerGrad: 'linear-gradient(90deg, #6d28d9 0%, #9333ea 52%, #c026d3 100%)',
+  const THEMES = {
+    light: {
+      panelBg: 'rgba(255, 255, 255, 0.96)',
+      surfaceBg: 'rgba(248, 250, 252, 0.95)',
+      headerBg: 'linear-gradient(135deg, #f5f3ff 0%, #ede9fe 55%, #fae8ff 100%)',
+      inputBg: '#ffffff',
+      border: 'rgba(124, 58, 237, 0.16)',
+      borderStrong: 'rgba(139, 92, 246, 0.34)',
+      accentGrad: 'linear-gradient(90deg, #6d28d9 0%, #8b5cf6 52%, #c026d3 100%)',
+      accentGlow: '0 6px 18px rgba(124, 58, 237, 0.28)',
+      panelAura:
+        '0 0 34px rgba(139, 92, 246, 0.18), 0 18px 42px rgba(15, 23, 42, 0.18)',
+      headerText: '#1e1b4b',
+      headerGlow: 'none',
+      sky: '#9333ea',
+      skySoft: 'rgba(168, 85, 247, 0.12)',
+      emerald: '#059669',
+      emeraldSoft: 'rgba(16, 185, 129, 0.14)',
+      emeraldText: '#065f46',
+      amber: '#b45309',
+      text: '#0f172a',
+      muted: '#5b21b6',
+      subtle: '#64748b',
+      cardBg: 'rgba(255, 255, 255, 0.98)',
+      cardBorder: 'rgba(139, 92, 246, 0.34)',
+      cardShadow: '0 0 24px rgba(139, 92, 246, 0.16), 0 12px 28px rgba(15, 23, 42, 0.14)',
+      bannerGrad: 'linear-gradient(90deg, #6d28d9 0%, #8b5cf6 55%, #c026d3 100%)',
+      gemStat: '#7e22ce',
+      rowMatchBg: 'rgba(139, 92, 246, 0.06)',
+      rowActiveBg: 'rgba(16, 185, 129, 0.14)',
+      badgeBg: 'rgba(139, 92, 246, 0.11)',
+      badgeText: '#5b21b6',
+      topBtnShadow: 'inset 0 0 0 1px rgba(255,255,255,0.7), 0 2px 6px rgba(15,23,42,0.04)',
+    },
+    dark: {
+      panelBg: 'rgba(9, 5, 16, 0.95)',
+      surfaceBg: 'rgba(22, 11, 38, 0.86)',
+      headerBg: 'linear-gradient(180deg, rgba(46, 16, 84, 0.95) 0%, rgba(18, 8, 32, 0.96) 100%)',
+      inputBg: 'rgba(13, 6, 24, 0.92)',
+      border: 'rgba(192, 132, 252, 0.22)',
+      borderStrong: 'rgba(217, 70, 239, 0.45)',
+      accentGrad: 'linear-gradient(90deg, #7c3aed 0%, #a855f7 52%, #d946ef 100%)',
+      accentGlow: '0 0 18px rgba(168, 85, 247, 0.55), 0 0 6px rgba(217, 70, 239, 0.4)',
+      panelAura:
+        '0 0 36px rgba(147, 51, 234, 0.36), 0 0 14px rgba(217, 70, 239, 0.22), 0 18px 42px rgba(4, 2, 10, 0.85)',
+      headerText: '#faf5ff',
+      headerGlow: '0 0 12px rgba(217,70,239,0.5)',
+      sky: '#e879f9',
+      skySoft: 'rgba(217, 70, 239, 0.18)',
+      emerald: '#4ade80',
+      emeraldSoft: 'rgba(74, 222, 128, 0.16)',
+      emeraldText: '#bbf7d0',
+      amber: '#facc15',
+      text: '#faf5ff',
+      muted: '#c4b5fd',
+      subtle: '#94a3b8',
+      cardBg: 'rgba(10, 5, 18, 0.97)',
+      cardBorder: 'rgba(217, 70, 239, 0.52)',
+      cardShadow: '0 0 24px rgba(168,85,247,0.32),0 12px 28px rgba(4,2,10,0.75)',
+      bannerGrad: 'linear-gradient(90deg, #6d28d9 0%, #9333ea 52%, #c026d3 100%)',
+      gemStat: '#e879f9',
+      rowMatchBg: 'rgba(217, 70, 239, 0.07)',
+      rowActiveBg: 'rgba(74, 222, 128, 0.12)',
+      badgeBg: 'rgba(217, 70, 239, 0.18)',
+      badgeText: '#f5d0fe',
+      topBtnShadow: 'inset 0 0 12px rgba(168,85,247,0.12)',
+    },
   };
+
+  let currentThemeName = 'light';
+  let UI = THEMES.light;
 
   const SOCKET_ORDER = [1, 3, 5, 2, 4];
 
@@ -135,6 +184,174 @@
       .replace(/</g, '<')
       .replace(/>/g, '>')
       .replace(/"/g, '"');
+  }
+
+  function injectHelperStyles() {
+    let styleEl = document.getElementById('tm-kfm-theme-style');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'tm-kfm-theme-style';
+      document.head.appendChild(styleEl);
+    }
+    const isLight = currentThemeName === 'light';
+    styleEl.textContent = `
+      #tm-panel-search::placeholder {
+        color: ${isLight ? '#94a3b8' : '#a78bfa'};
+        opacity: 1;
+      }
+      #tm-stat1-val::placeholder, #tm-stat2-val::placeholder {
+        color: ${isLight ? '#94a3b8' : '#7c69a8'};
+      }
+      #tm-matches-list::-webkit-scrollbar {
+        width: 6px;
+      }
+      #tm-matches-list::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      #tm-matches-list::-webkit-scrollbar-thumb {
+        background: ${isLight ? 'rgba(124,58,237,0.28)' : 'rgba(192,132,252,0.35)'};
+        border-radius: 999px;
+      }
+    `;
+  }
+
+  function applyTheme(themeName, shouldSave = true) {
+    currentThemeName = themeName === 'dark' ? 'dark' : 'light';
+    UI = THEMES[currentThemeName];
+    injectHelperStyles();
+
+    const panel = document.getElementById('tm-kfm-filter-menu');
+    const handle = document.getElementById('tm-kfm-drag-handle');
+    const titleSpan = handle ? handle.querySelector('span') : null;
+    const themeBtn = document.getElementById('tm-theme-btn');
+    const collapseBtn = document.getElementById('tm-collapse-btn');
+    const searchWrap = document.getElementById('tm-search-box-wrap');
+    const searchBtn = document.getElementById('tm-search-again-btn');
+    const clearBtn = document.getElementById('tm-clear-btn');
+    const autoLabel = document.getElementById('tm-auto-refresh-label');
+    const topSearchBox = document.getElementById('tm-top-search-box');
+    const totalBox = document.getElementById('tm-total-box');
+    const totalLabel = document.getElementById('tm-total-label');
+    const totalVal = document.getElementById('tm-match-total');
+    const matchesSection = document.getElementById('tm-matches-section');
+    const matchesHeader = document.getElementById('tm-matches-header');
+    const listTitle = document.getElementById('tm-list-title');
+    const sortBtn = document.getElementById('tm-price-sort-btn');
+    const matchesList = document.getElementById('tm-matches-list');
+
+    if (panel) {
+      panel.style.background = UI.panelBg;
+      panel.style.borderColor = UI.borderStrong;
+      panel.style.boxShadow = UI.panelAura;
+      panel.style.color = UI.text;
+    }
+
+    if (handle) {
+      handle.style.background = UI.headerBg;
+      handle.style.borderBottom = isCollapsed ? 'none' : `1px solid ${UI.border}`;
+      handle.style.color = UI.headerText;
+    }
+
+    if (titleSpan) {
+      titleSpan.style.textShadow = UI.headerGlow;
+    }
+
+    if (themeBtn) {
+      themeBtn.textContent = currentThemeName === 'light' ? '☾' : '☀';
+      themeBtn.title =
+        currentThemeName === 'light' ? 'Switch to Dark theme' : 'Switch to Light theme';
+      themeBtn.style.background = UI.inputBg;
+      themeBtn.style.color = UI.muted;
+      themeBtn.style.borderColor = UI.borderStrong;
+    }
+
+    if (collapseBtn) {
+      collapseBtn.style.background = UI.inputBg;
+      collapseBtn.style.color = UI.muted;
+      collapseBtn.style.borderColor = UI.borderStrong;
+    }
+
+    panel?.querySelectorAll('label.tm-field-label').forEach((lbl) => {
+      lbl.style.color = UI.subtle;
+    });
+
+    ['tm-stat1-select', 'tm-stat1-val', 'tm-stat2-select', 'tm-stat2-val'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.style.background = UI.inputBg;
+      el.style.color = UI.text;
+      el.style.borderColor = UI.border;
+    });
+
+    if (searchWrap) {
+      searchWrap.style.background = UI.inputBg;
+      searchWrap.style.borderColor = UI.borderStrong;
+    }
+
+    if (searchBtn) {
+      searchBtn.style.background = UI.accentGrad;
+      searchBtn.style.boxShadow = UI.accentGlow;
+    }
+
+    if (clearBtn) {
+      clearBtn.style.background = UI.surfaceBg;
+      clearBtn.style.color = UI.text;
+      clearBtn.style.borderColor = UI.border;
+    }
+
+    if (autoLabel) {
+      autoLabel.style.background = UI.surfaceBg;
+      autoLabel.style.borderColor = UI.border;
+      autoLabel.style.color = UI.subtle;
+    }
+
+    if (topSearchBox) {
+      topSearchBox.style.borderTopColor = UI.border;
+    }
+    const topSearchTitle = document.getElementById('tm-top-search-title');
+    if (topSearchTitle) {
+      topSearchTitle.style.color = UI.muted;
+    }
+
+    panel?.querySelectorAll('.tm-top-search-btn').forEach((btn) => {
+      btn.style.background = UI.surfaceBg;
+      btn.style.color = UI.text;
+      btn.style.borderColor = UI.border;
+      btn.style.boxShadow = UI.topBtnShadow;
+    });
+
+    if (totalBox) {
+      totalBox.style.background = UI.surfaceBg;
+      totalBox.style.borderColor = UI.border;
+      totalBox.style.boxShadow = UI.topBtnShadow;
+    }
+    if (totalLabel) totalLabel.style.color = UI.sky;
+    if (totalVal) totalVal.style.color = UI.emerald;
+
+    if (matchesSection) matchesSection.style.borderTopColor = UI.border;
+    if (matchesHeader) matchesHeader.style.color = UI.muted;
+    if (listTitle) {
+      listTitle.style.background = UI.badgeBg;
+      listTitle.style.borderColor = UI.borderStrong;
+      listTitle.style.color = UI.badgeText;
+    }
+    if (sortBtn) {
+      sortBtn.style.background = UI.surfaceBg;
+      sortBtn.style.color = UI.amber;
+      sortBtn.style.borderColor = UI.border;
+    }
+    if (matchesList) {
+      matchesList.style.background = UI.inputBg;
+      matchesList.style.borderColor = UI.border;
+    }
+
+    renderMatchesList(getFilterCriteria());
+    evaluateMatchesAndCounter();
+    renderAllRows();
+
+    if (shouldSave) {
+      saveCurrentSearch();
+    }
   }
 
   function scrollPageToTop() {
@@ -297,6 +514,7 @@
       sortOrder,
       autoRefresh: autoCheckbox ? Boolean(autoCheckbox.checked) : autoRefreshEnabled,
       collapsed: isCollapsed,
+      theme: currentThemeName,
       updatedAt: Date.now(),
     };
 
@@ -308,6 +526,7 @@
   function restoreSavedSearch() {
     const saved = loadSavedSearch();
     if (!saved) {
+      applyTheme('light', false);
       syncPanelSearchFromPage();
       updateListTitleLabel();
       return;
@@ -349,6 +568,8 @@
     if (typeof saved.collapsed === 'boolean') {
       applyCollapseState(saved.collapsed, false);
     }
+
+    applyTheme(saved.theme === 'dark' ? 'dark' : 'light', false);
 
     updateSortButtonUI();
     syncPanelSearchFromPage();
@@ -749,7 +970,7 @@
         return `
           <div style="margin-top:8px;">
             <div style="color:${UI.text};font-weight:700;font-size:12.5px;line-height:1.35;">${label}</div>
-            ${stats ? `<div style="color:#e879f9;font-weight:700;font-size:12px;line-height:1.4;margin-top:1px;">${stats}</div>` : ''}
+            ${stats ? `<div style="color:${UI.gemStat};font-weight:700;font-size:12px;line-height:1.4;margin-top:1px;">${stats}</div>` : ''}
           </div>
         `;
       })
@@ -982,15 +1203,13 @@
     document.querySelectorAll('.tm-row-active-jump').forEach((el) => {
       el.classList.remove('tm-row-active-jump');
       el.style.outline = el.classList.contains('tm-row-match') ? `1px solid ${UI.skySoft}` : '';
-      el.style.backgroundColor = el.classList.contains('tm-row-match')
-        ? 'rgba(217, 70, 239, 0.07)'
-        : '';
+      el.style.backgroundColor = el.classList.contains('tm-row-match') ? UI.rowMatchBg : '';
     });
 
     if (row) {
       row.classList.add('tm-row-active-jump');
       row.style.outline = `2px solid ${UI.emerald}`;
-      row.style.backgroundColor = 'rgba(74, 222, 128, 0.12)';
+      row.style.backgroundColor = UI.rowActiveBg;
     }
   }
 
@@ -1046,7 +1265,7 @@
         'gap:5px;',
         'transition:background 0.12s ease;',
         isActive
-          ? 'background:rgba(74,222,128,0.16);color:#bbf7d0;font-weight:700;'
+          ? `background:${UI.emeraldSoft};color:${UI.emeraldText};font-weight:700;`
           : `background:transparent;color:${UI.text};font-weight:500;`,
       ].join('');
 
@@ -1060,7 +1279,7 @@
 
       const arrowSpan = document.createElement('span');
       arrowSpan.textContent = '➜';
-      arrowSpan.style.cssText = `color:${UI.muted};flex-shrink:0;`;
+      arrowSpan.style.cssText = `color:${UI.subtle};flex-shrink:0;`;
 
       const logoImg = document.createElement('img');
       logoImg.src = PP_LOGO_URL;
@@ -1069,7 +1288,7 @@
 
       const priceSpan = document.createElement('span');
       priceSpan.textContent = `${entry.priceFormatted} PP`;
-      priceSpan.style.cssText = `color:${UI.amber};font-weight:600;flex-shrink:0;`;
+      priceSpan.style.cssText = `color:${UI.amber};font-weight:700;flex-shrink:0;`;
 
       itemBtn.appendChild(rankSpan);
       itemBtn.appendChild(statSpan);
@@ -1108,7 +1327,7 @@
         });
         row.classList.add('tm-row-match');
         row.style.outline = `1px solid ${UI.skySoft}`;
-        row.style.backgroundColor = 'rgba(217, 70, 239, 0.07)';
+        row.style.backgroundColor = UI.rowMatchBg;
       }
     }
 
@@ -1226,25 +1445,26 @@
     if (!badge) {
       badge = document.createElement('div');
       badge.className = 'tm-kfm-card';
-      badge.style.cssText = [
-        'margin-top:9px;',
-        'min-width:290px;',
-        'max-width:420px;',
-        `border:1px solid ${UI.cardBorder};`,
-        `background:${UI.cardBg};`,
-        'font-size:12.5px;',
-        'line-height:1.45;',
-        'border-radius:12px;',
-        'overflow:hidden;',
-        'box-shadow:0 0 24px rgba(168,85,247,0.32),0 12px 28px rgba(4,2,10,0.75);',
-      ].join('');
       host.appendChild(badge);
     } else if (badge.parentElement !== host) {
       host.appendChild(badge);
     }
 
+    badge.style.cssText = [
+      'margin-top:9px;',
+      'min-width:290px;',
+      'max-width:420px;',
+      `border:1px solid ${UI.cardBorder};`,
+      `background:${UI.cardBg};`,
+      'font-size:12.5px;',
+      'line-height:1.45;',
+      'border-radius:12px;',
+      'overflow:hidden;',
+      `box-shadow:${UI.cardShadow};`,
+    ].join('');
+
     const bannerHtml = `
-      <div style="background:${UI.bannerGrad};color:#ffffff;font-weight:800;font-size:12px;letter-spacing:0.6px;padding:7px 12px;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,0.4);">
+      <div style="background:${UI.bannerGrad};color:#ffffff;font-weight:800;font-size:12px;letter-spacing:0.6px;padding:7px 12px;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,0.35);">
         ${escapeHtml(bannerText)}
       </div>
     `;
@@ -1338,7 +1558,7 @@
 
     handle.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
-      if (e.target && e.target.closest('#tm-collapse-btn')) return;
+      if (e.target && e.target.closest('#tm-collapse-btn, #tm-theme-btn')) return;
       isDragging = true;
       const rect = panel.getBoundingClientRect();
       panel.style.right = 'auto';
@@ -1385,10 +1605,10 @@
       'position:fixed;',
       'top:84px;',
       'right:20px;',
-      'width:304px;',
+      'width:308px;',
       'z-index:999999;',
       `background:${UI.panelBg};`,
-      'backdrop-filter:blur(14px);',
+      'backdrop-filter:blur(16px);',
       `border:1px solid ${UI.borderStrong};`,
       'border-radius:14px;',
       `box-shadow:${UI.panelAura};`,
@@ -1400,23 +1620,26 @@
 
     const topSearchButtonsHtml = TOP_SEARCH_ITEMS.map(
       (label) => `
-        <button type="button" class="tm-top-search-btn" data-query="${label}" style="display:flex;align-items:center;justify-content:center;text-align:center;padding:6px 8px;background:${UI.surfaceBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;cursor:pointer;font-size:10.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:inset 0 0 12px rgba(168,85,247,0.12);">
+        <button type="button" class="tm-top-search-btn" data-query="${label}" style="display:flex;align-items:center;justify-content:center;text-align:center;padding:6px 8px;background:${UI.surfaceBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;cursor:pointer;font-size:10.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:${UI.topBtnShadow};">
           ${label}
         </button>
       `
     ).join('');
 
     panel.innerHTML = `
-      <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;">
-        <span style="text-shadow:0 0 12px rgba(217,70,239,0.5);">KuroMarket Helper v3.3</span>
-        <button id="tm-collapse-btn" type="button" title="Collapse filter panel" style="width:22px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;">−</button>
+      <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;color:${UI.headerText};">
+        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v3.4</span>
+        <div style="display:flex;align-items:center;gap:5px;">
+          <button id="tm-theme-btn" type="button" title="Switch to Dark theme" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">☾</button>
+          <button id="tm-collapse-btn" type="button" title="Collapse filter panel" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;">−</button>
+        </div>
       </div>
 
       <div id="tm-kfm-body" style="padding:10px;display:flex;flex-direction:column;gap:9px;">
         <div>
-          <label style="display:block;color:${UI.muted};font-size:11px;margin-bottom:4px;">Primary Stat (1–20)</label>
+          <label class="tm-field-label" style="display:block;color:${UI.subtle};font-size:11px;font-weight:600;margin-bottom:4px;">Primary Stat (1–20)</label>
           <div style="display:flex;gap:6px;">
-            <select id="tm-stat1-select" style="flex:1;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;font-size:12px;outline:none;">
+            <select id="tm-stat1-select" style="flex:1;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;font-size:12px;font-weight:600;outline:none;">
               <option value="INT">INT</option>
               <option value="STR">STR</option>
               <option value="DEX">DEX</option>
@@ -1427,9 +1650,9 @@
         </div>
 
         <div>
-          <label style="display:block;color:${UI.muted};font-size:11px;margin-bottom:4px;">Attack Stat (1–10)</label>
+          <label class="tm-field-label" style="display:block;color:${UI.subtle};font-size:11px;font-weight:600;margin-bottom:4px;">Attack Stat (1–10)</label>
           <div style="display:flex;gap:6px;">
-            <select id="tm-stat2-select" style="flex:1;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;font-size:12px;outline:none;">
+            <select id="tm-stat2-select" style="flex:1;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;font-size:12px;font-weight:600;outline:none;">
               <option value="Magic ATT">Magic ATT</option>
               <option value="Weapon ATT">Weapon ATT</option>
             </select>
@@ -1451,16 +1674,16 @@
           </button>
         </div>
 
-        <label style="display:flex;align-items:center;justify-content:space-between;padding:6px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:8px;cursor:pointer;font-size:11px;color:${UI.muted};">
+        <label id="tm-auto-refresh-label" style="display:flex;align-items:center;justify-content:space-between;padding:6px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:8px;cursor:pointer;font-size:11px;color:${UI.subtle};">
           <span style="display:flex;align-items:center;gap:6px;font-weight:600;">
-            <input id="tm-auto-refresh-chk" type="checkbox" style="width:13px;height:13px;accent-color:#d946ef;cursor:pointer;" />
+            <input id="tm-auto-refresh-chk" type="checkbox" style="width:13px;height:13px;accent-color:#8b5cf6;cursor:pointer;" />
             <span>Auto Search Again (1 Min)</span>
           </span>
           <span id="tm-auto-countdown" style="color:${UI.sky};font-weight:700;font-size:10.5px;"></span>
         </label>
 
-        <div style="border-top:1px solid ${UI.border};padding-top:7px;">
-          <div style="font-size:11px;font-weight:700;color:${UI.muted};margin-bottom:5px;text-align:center;">
+        <div id="tm-top-search-box" style="border-top:1px solid ${UI.border};padding-top:7px;">
+          <div id="tm-top-search-title" style="font-size:11px;font-weight:700;color:${UI.muted};margin-bottom:5px;text-align:center;">
             <span>Top Search</span>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
@@ -1468,14 +1691,14 @@
           </div>
         </div>
 
-        <div style="padding:7px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:8px;display:flex;justify-content:space-between;align-items:center;box-shadow:inset 0 0 14px rgba(168,85,247,0.14);">
-          <span style="font-weight:700;color:${UI.sky};">Total : <span id="tm-match-total" style="color:${UI.emerald};">0</span></span>
-          <span id="tm-match-step" style="font-size:11px;color:${UI.muted};">0 / 0</span>
+        <div id="tm-total-box" style="padding:7px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:8px;display:flex;justify-content:space-between;align-items:center;box-shadow:${UI.topBtnShadow};">
+          <span id="tm-total-label" style="font-weight:700;color:${UI.sky};">Total : <span id="tm-match-total" style="color:${UI.emerald};">0</span></span>
+          <span id="tm-match-step" style="font-size:11px;color:${UI.subtle};">0 / 0</span>
         </div>
 
         <div id="tm-matches-section" style="display:none;border-top:1px solid ${UI.border};padding-top:7px;">
-          <div style="font-size:11px;font-weight:700;color:${UI.muted};margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:20px;">
-            <span id="tm-list-title" style="display:none;padding:2px 8px;background:${UI.skySoft};border:1px solid ${UI.borderStrong};border-radius:6px;color:#f5d0fe;font-size:11px;font-weight:700;letter-spacing:0.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+          <div id="tm-matches-header" style="font-size:11px;font-weight:700;color:${UI.muted};margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:20px;">
+            <span id="tm-list-title" style="display:none;padding:2px 8px;background:${UI.badgeBg};border:1px solid ${UI.borderStrong};border-radius:6px;color:${UI.badgeText};font-size:11px;font-weight:700;letter-spacing:0.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
             <button id="tm-price-sort-btn" type="button" style="margin-left:auto;padding:2px 8px;background:${UI.surfaceBg};color:${UI.amber};border:1px solid ${UI.border};border-radius:6px;cursor:pointer;font-size:10px;font-weight:700;flex-shrink:0;">
               Price ↑
             </button>
@@ -1490,6 +1713,7 @@
     const handle = document.getElementById('tm-kfm-drag-handle');
     makeDraggable(panel, handle);
 
+    const themeBtn = document.getElementById('tm-theme-btn');
     const collapseBtn = document.getElementById('tm-collapse-btn');
     const stat1Select = document.getElementById('tm-stat1-select');
     const stat1Input = document.getElementById('tm-stat1-val');
@@ -1503,6 +1727,11 @@
     const priceSortBtn = document.getElementById('tm-price-sort-btn');
 
     restoreSavedSearch();
+
+    themeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      applyTheme(currentThemeName === 'light' ? 'dark' : 'light', true);
+    });
 
     collapseBtn.addEventListener('click', (e) => {
       e.stopPropagation();
