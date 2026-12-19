@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMarket Helper v3.2
+// @name         KuroMarket Helper v3.3
 // @namespace    http://tampermonkey.net/
-// @version      3.2
-// @description  KuroMarket Helper v3.2: modern slate-glass UI theme, 10-row visible match list, FA search bar synced with page, Total below Top Search, 1. numbering, clean cards
+// @version      3.3
+// @description  KuroMarket Helper v3.3: violet/magenta aura UI, auto-hide empty match list, scroll-to-top on search, centered Top Search buttons
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -33,26 +33,27 @@
     'Superior Chaos Scroll 4',
   ];
 
-  // Modern slate-glass palette (Linear / Raycast / GitHub Dark inspired)
+  // Violet / magenta Aura dark theme
   const UI = {
-    panelBg: 'rgba(11, 15, 23, 0.94)',
-    surfaceBg: 'rgba(17, 24, 39, 0.88)',
-    headerBg: 'linear-gradient(180deg, rgba(30, 41, 59, 0.95) 0%, rgba(15, 23, 42, 0.95) 100%)',
-    inputBg: 'rgba(15, 23, 42, 0.9)',
-    border: 'rgba(148, 163, 184, 0.18)',
-    borderStrong: 'rgba(148, 163, 184, 0.32)',
-    accent: '#6366f1',
-    accentHover: '#4f46e5',
-    accentSoft: 'rgba(99, 102, 241, 0.16)',
-    sky: '#38bdf8',
-    skySoft: 'rgba(56, 189, 248, 0.14)',
-    emerald: '#34d399',
-    amber: '#fbbf24',
-    text: '#f1f5f9',
-    muted: '#94a3b8',
-    cardBg: 'rgba(11, 15, 23, 0.97)',
-    cardBorder: 'rgba(129, 140, 248, 0.45)',
-    bannerGrad: 'linear-gradient(90deg, #4f46e5 0%, #6366f1 55%, #0ea5e9 100%)',
+    panelBg: 'rgba(9, 5, 16, 0.95)',
+    surfaceBg: 'rgba(22, 11, 38, 0.86)',
+    headerBg: 'linear-gradient(180deg, rgba(46, 16, 84, 0.95) 0%, rgba(18, 8, 32, 0.96) 100%)',
+    inputBg: 'rgba(13, 6, 24, 0.92)',
+    border: 'rgba(192, 132, 252, 0.22)',
+    borderStrong: 'rgba(217, 70, 239, 0.45)',
+    accentGrad: 'linear-gradient(90deg, #7c3aed 0%, #a855f7 52%, #d946ef 100%)',
+    accentGlow: '0 0 18px rgba(168, 85, 247, 0.55), 0 0 6px rgba(217, 70, 239, 0.4)',
+    panelAura:
+      '0 0 36px rgba(147, 51, 234, 0.36), 0 0 14px rgba(217, 70, 239, 0.22), 0 18px 42px rgba(4, 2, 10, 0.85)',
+    sky: '#e879f9',
+    skySoft: 'rgba(217, 70, 239, 0.18)',
+    emerald: '#4ade80',
+    amber: '#facc15',
+    text: '#faf5ff',
+    muted: '#c4b5fd',
+    cardBg: 'rgba(10, 5, 18, 0.97)',
+    cardBorder: 'rgba(217, 70, 239, 0.52)',
+    bannerGrad: 'linear-gradient(90deg, #6d28d9 0%, #9333ea 52%, #c026d3 100%)',
   };
 
   const SOCKET_ORDER = [1, 3, 5, 2, 4];
@@ -134,6 +135,10 @@
       .replace(/</g, '<')
       .replace(/>/g, '>')
       .replace(/"/g, '"');
+  }
+
+  function scrollPageToTop() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function applyCollapseState(collapsed, shouldSave = true) {
@@ -242,6 +247,8 @@
         }
       }
     }
+
+    scrollPageToTop();
 
     if (autoRefreshEnabled) {
       restartAutoRefreshCycle();
@@ -742,7 +749,7 @@
         return `
           <div style="margin-top:8px;">
             <div style="color:${UI.text};font-weight:700;font-size:12.5px;line-height:1.35;">${label}</div>
-            ${stats ? `<div style="color:#a5b4fc;font-weight:700;font-size:12px;line-height:1.4;margin-top:1px;">${stats}</div>` : ''}
+            ${stats ? `<div style="color:#e879f9;font-weight:700;font-size:12px;line-height:1.4;margin-top:1px;">${stats}</div>` : ''}
           </div>
         `;
       })
@@ -976,14 +983,14 @@
       el.classList.remove('tm-row-active-jump');
       el.style.outline = el.classList.contains('tm-row-match') ? `1px solid ${UI.skySoft}` : '';
       el.style.backgroundColor = el.classList.contains('tm-row-match')
-        ? 'rgba(56, 189, 248, 0.05)'
+        ? 'rgba(217, 70, 239, 0.07)'
         : '';
     });
 
     if (row) {
       row.classList.add('tm-row-active-jump');
       row.style.outline = `2px solid ${UI.emerald}`;
-      row.style.backgroundColor = 'rgba(52, 211, 153, 0.12)';
+      row.style.backgroundColor = 'rgba(74, 222, 128, 0.12)';
     }
   }
 
@@ -1004,18 +1011,18 @@
   }
 
   function renderMatchesList(criteria) {
+    const sectionEl = document.getElementById('tm-matches-section');
     const listContainer = document.getElementById('tm-matches-list');
-    if (!listContainer) return;
-
-    listContainer.innerHTML = '';
+    if (!sectionEl || !listContainer) return;
 
     if (!matchedEntries.length) {
-      const empty = document.createElement('div');
-      empty.textContent = 'No matching items';
-      empty.style.cssText = `padding:10px;color:${UI.muted};font-size:11px;text-align:center;`;
-      listContainer.appendChild(empty);
+      sectionEl.style.display = 'none';
+      listContainer.innerHTML = '';
       return;
     }
+
+    sectionEl.style.display = 'block';
+    listContainer.innerHTML = '';
 
     matchedEntries.forEach((entry, idx) => {
       const rankNum = idx + 1;
@@ -1039,7 +1046,7 @@
         'gap:5px;',
         'transition:background 0.12s ease;',
         isActive
-          ? `background:rgba(52,211,153,0.16);color:#a7f3d0;font-weight:700;`
+          ? 'background:rgba(74,222,128,0.16);color:#bbf7d0;font-weight:700;'
           : `background:transparent;color:${UI.text};font-weight:500;`,
       ].join('');
 
@@ -1101,7 +1108,7 @@
         });
         row.classList.add('tm-row-match');
         row.style.outline = `1px solid ${UI.skySoft}`;
-        row.style.backgroundColor = 'rgba(56, 189, 248, 0.05)';
+        row.style.backgroundColor = 'rgba(217, 70, 239, 0.07)';
       }
     }
 
@@ -1169,6 +1176,10 @@
       }
     }
 
+    if (!fromAutoTimer) {
+      scrollPageToTop();
+    }
+
     if (autoRefreshEnabled || fromAutoTimer) {
       restartAutoRefreshCycle();
     }
@@ -1223,9 +1234,9 @@
         `background:${UI.cardBg};`,
         'font-size:12.5px;',
         'line-height:1.45;',
-        'border-radius:10px;',
+        'border-radius:12px;',
         'overflow:hidden;',
-        'box-shadow:0 10px 26px rgba(2,6,23,0.65);',
+        'box-shadow:0 0 24px rgba(168,85,247,0.32),0 12px 28px rgba(4,2,10,0.75);',
       ].join('');
       host.appendChild(badge);
     } else if (badge.parentElement !== host) {
@@ -1233,7 +1244,7 @@
     }
 
     const bannerHtml = `
-      <div style="background:${UI.bannerGrad};color:#ffffff;font-weight:800;font-size:12px;letter-spacing:0.6px;padding:7px 12px;text-align:center;text-shadow:0 1px 2px rgba(0,0,0,0.3);">
+      <div style="background:${UI.bannerGrad};color:#ffffff;font-weight:800;font-size:12px;letter-spacing:0.6px;padding:7px 12px;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,0.4);">
         ${escapeHtml(bannerText)}
       </div>
     `;
@@ -1377,10 +1388,10 @@
       'width:304px;',
       'z-index:999999;',
       `background:${UI.panelBg};`,
-      'backdrop-filter:blur(12px);',
+      'backdrop-filter:blur(14px);',
       `border:1px solid ${UI.borderStrong};`,
-      'border-radius:10px;',
-      'box-shadow:0 18px 40px rgba(2,6,23,0.72);',
+      'border-radius:14px;',
+      `box-shadow:${UI.panelAura};`,
       `color:${UI.text};`,
       'font-family:system-ui,-apple-system,sans-serif;',
       'font-size:12px;',
@@ -1389,7 +1400,7 @@
 
     const topSearchButtonsHtml = TOP_SEARCH_ITEMS.map(
       (label) => `
-        <button type="button" class="tm-top-search-btn" data-query="${label}" style="padding:6px 8px;background:${UI.surfaceBg};color:${UI.text};border:1px solid ${UI.border};border-radius:6px;cursor:pointer;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+        <button type="button" class="tm-top-search-btn" data-query="${label}" style="display:flex;align-items:center;justify-content:center;text-align:center;padding:6px 8px;background:${UI.surfaceBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;cursor:pointer;font-size:10.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:inset 0 0 12px rgba(168,85,247,0.12);">
           ${label}
         </button>
       `
@@ -1397,59 +1408,59 @@
 
     panel.innerHTML = `
       <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;">
-        <span>KuroMarket Helper v3.2</span>
-        <button id="tm-collapse-btn" type="button" title="Collapse filter panel" style="width:22px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:6px;cursor:pointer;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;">−</button>
+        <span style="text-shadow:0 0 12px rgba(217,70,239,0.5);">KuroMarket Helper v3.3</span>
+        <button id="tm-collapse-btn" type="button" title="Collapse filter panel" style="width:22px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;">−</button>
       </div>
 
       <div id="tm-kfm-body" style="padding:10px;display:flex;flex-direction:column;gap:9px;">
         <div>
           <label style="display:block;color:${UI.muted};font-size:11px;margin-bottom:4px;">Primary Stat (1–20)</label>
           <div style="display:flex;gap:6px;">
-            <select id="tm-stat1-select" style="flex:1;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:6px;font-size:12px;outline:none;">
+            <select id="tm-stat1-select" style="flex:1;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;font-size:12px;outline:none;">
               <option value="INT">INT</option>
               <option value="STR">STR</option>
               <option value="DEX">DEX</option>
               <option value="LUK">LUK</option>
             </select>
-            <input id="tm-stat1-val" type="number" min="1" max="20" placeholder="1-20" style="width:68px;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:6px;font-size:12px;outline:none;" />
+            <input id="tm-stat1-val" type="number" min="1" max="20" placeholder="1-20" style="width:68px;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;font-size:12px;outline:none;" />
           </div>
         </div>
 
         <div>
           <label style="display:block;color:${UI.muted};font-size:11px;margin-bottom:4px;">Attack Stat (1–10)</label>
           <div style="display:flex;gap:6px;">
-            <select id="tm-stat2-select" style="flex:1;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:6px;font-size:12px;outline:none;">
+            <select id="tm-stat2-select" style="flex:1;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;font-size:12px;outline:none;">
               <option value="Magic ATT">Magic ATT</option>
               <option value="Weapon ATT">Weapon ATT</option>
             </select>
-            <input id="tm-stat2-val" type="number" min="1" max="10" placeholder="1-10" style="width:68px;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:6px;font-size:12px;outline:none;" />
+            <input id="tm-stat2-val" type="number" min="1" max="10" placeholder="1-10" style="width:68px;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;font-size:12px;outline:none;" />
           </div>
         </div>
 
-        <div id="tm-search-box-wrap" style="display:flex;align-items:center;gap:8px;padding:7px 10px;background:${UI.inputBg};border:1px solid ${UI.borderStrong};border-radius:6px;transition:border-color 0.15s ease,box-shadow 0.15s ease;">
+        <div id="tm-search-box-wrap" style="display:flex;align-items:center;gap:8px;padding:7px 10px;background:${UI.inputBg};border:1px solid ${UI.borderStrong};border-radius:8px;transition:border-color 0.15s ease,box-shadow 0.15s ease;">
           <i class="fas fa-search" aria-hidden="true" style="color:${UI.sky};font-size:12px;flex-shrink:0;"></i>
           <input id="tm-panel-search" type="search" autocomplete="off" placeholder="${escapeHtml(SEARCH_PLACEHOLDER)}" style="flex:1;min-width:0;background:transparent;border:none;color:${UI.text};font-size:12px;outline:none;" />
         </div>
 
         <div style="display:flex;gap:6px;">
-          <button id="tm-search-again-btn" type="button" style="flex:1;padding:7px 10px;background:${UI.accent};color:#ffffff;font-weight:700;border:none;border-radius:6px;cursor:pointer;font-size:12px;">
+          <button id="tm-search-again-btn" type="button" style="flex:1;padding:7px 10px;background:${UI.accentGrad};color:#ffffff;font-weight:700;border:none;border-radius:8px;cursor:pointer;font-size:12px;box-shadow:${UI.accentGlow};">
             Search
           </button>
-          <button id="tm-clear-btn" type="button" style="padding:7px 10px;background:${UI.surfaceBg};color:${UI.text};font-weight:600;border:1px solid ${UI.border};border-radius:6px;cursor:pointer;font-size:11px;">
+          <button id="tm-clear-btn" type="button" style="padding:7px 10px;background:${UI.surfaceBg};color:${UI.text};font-weight:600;border:1px solid ${UI.border};border-radius:8px;cursor:pointer;font-size:11px;">
             Reset
           </button>
         </div>
 
-        <label style="display:flex;align-items:center;justify-content:space-between;padding:6px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:6px;cursor:pointer;font-size:11px;color:${UI.muted};">
+        <label style="display:flex;align-items:center;justify-content:space-between;padding:6px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:8px;cursor:pointer;font-size:11px;color:${UI.muted};">
           <span style="display:flex;align-items:center;gap:6px;font-weight:600;">
-            <input id="tm-auto-refresh-chk" type="checkbox" style="width:13px;height:13px;accent-color:${UI.accent};cursor:pointer;" />
+            <input id="tm-auto-refresh-chk" type="checkbox" style="width:13px;height:13px;accent-color:#d946ef;cursor:pointer;" />
             <span>Auto Search Again (1 Min)</span>
           </span>
           <span id="tm-auto-countdown" style="color:${UI.sky};font-weight:700;font-size:10.5px;"></span>
         </label>
 
         <div style="border-top:1px solid ${UI.border};padding-top:7px;">
-          <div style="font-size:11px;font-weight:700;color:${UI.muted};margin-bottom:5px;">
+          <div style="font-size:11px;font-weight:700;color:${UI.muted};margin-bottom:5px;text-align:center;">
             <span>Top Search</span>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
@@ -1457,19 +1468,19 @@
           </div>
         </div>
 
-        <div style="padding:7px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:6px;display:flex;justify-content:space-between;align-items:center;">
+        <div style="padding:7px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:8px;display:flex;justify-content:space-between;align-items:center;box-shadow:inset 0 0 14px rgba(168,85,247,0.14);">
           <span style="font-weight:700;color:${UI.sky};">Total : <span id="tm-match-total" style="color:${UI.emerald};">0</span></span>
           <span id="tm-match-step" style="font-size:11px;color:${UI.muted};">0 / 0</span>
         </div>
 
-        <div style="border-top:1px solid ${UI.border};padding-top:7px;">
+        <div id="tm-matches-section" style="display:none;border-top:1px solid ${UI.border};padding-top:7px;">
           <div style="font-size:11px;font-weight:700;color:${UI.muted};margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:20px;">
-            <span id="tm-list-title" style="display:none;padding:2px 8px;background:${UI.accentSoft};border:1px solid rgba(129,140,248,0.4);border-radius:5px;color:#c7d2fe;font-size:11px;font-weight:700;letter-spacing:0.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
-            <button id="tm-price-sort-btn" type="button" style="margin-left:auto;padding:2px 8px;background:${UI.surfaceBg};color:${UI.amber};border:1px solid ${UI.border};border-radius:5px;cursor:pointer;font-size:10px;font-weight:700;flex-shrink:0;">
+            <span id="tm-list-title" style="display:none;padding:2px 8px;background:${UI.skySoft};border:1px solid ${UI.borderStrong};border-radius:6px;color:#f5d0fe;font-size:11px;font-weight:700;letter-spacing:0.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+            <button id="tm-price-sort-btn" type="button" style="margin-left:auto;padding:2px 8px;background:${UI.surfaceBg};color:${UI.amber};border:1px solid ${UI.border};border-radius:6px;cursor:pointer;font-size:10px;font-weight:700;flex-shrink:0;">
               Price ↑
             </button>
           </div>
-          <div id="tm-matches-list" style="height:300px;max-height:300px;overflow-y:auto;background:${UI.inputBg};border:1px solid ${UI.border};border-radius:6px;"></div>
+          <div id="tm-matches-list" style="height:300px;max-height:300px;overflow-y:auto;background:${UI.inputBg};border:1px solid ${UI.border};border-radius:8px;"></div>
         </div>
       </div>
     `;
@@ -1535,7 +1546,7 @@
     panelSearch.addEventListener('focus', () => {
       if (searchWrap) {
         searchWrap.style.borderColor = UI.sky;
-        searchWrap.style.boxShadow = `0 0 0 2px ${UI.skySoft}`;
+        searchWrap.style.boxShadow = `0 0 12px ${UI.skySoft}`;
       }
     });
 
