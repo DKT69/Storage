@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Kuro Market Clean Cards + Gems Full Stats + Filter, Quick Search & Auto Refresh
+// @name         KuroMarket Helper v3
 // @namespace    http://tampermonkey.net/
-// @version      23.0
-// @description  Polished unified purple card with CH/FM/SELLER banner, no item sub-header, /5 gem cap display, grouped +N STAT1, STAT2 socket lines, 1,3,5,2,4 socket order + range tags
+// @version      24.0
+// @description  KuroMarket Helper v3: synced search box below Total, Search button, polished purple card with CH/FM/SELLER banner, /5 gem cap, grouped +N socket stats
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -107,10 +107,10 @@
 
   function escapeHtml(str) {
     return String(str ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/&/g, '&')
+      .replace(/</g, '<')
+      .replace(/>/g, '>')
+      .replace(/"/g, '"');
   }
 
   function applyCollapseState(collapsed, shouldSave = true) {
@@ -136,6 +136,10 @@
   }
 
   function getActiveSearchTerm() {
+    const panelSearch = document.getElementById('tm-panel-search');
+    if (panelSearch && typeof panelSearch.value === 'string' && panelSearch.value.trim()) {
+      return panelSearch.value.trim();
+    }
     const input = document.querySelector(SEARCH_INPUT_SELECTOR);
     if (input && typeof input.value === 'string') {
       return input.value.trim();
@@ -175,10 +179,24 @@
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
+  function syncPanelSearchFromPage() {
+    const pageInput = document.querySelector(SEARCH_INPUT_SELECTOR);
+    const panelInput = document.getElementById('tm-panel-search');
+    if (!pageInput || !panelInput) return;
+    if (document.activeElement === panelInput) return;
+    if (panelInput.value !== pageInput.value) {
+      panelInput.value = pageInput.value;
+    }
+  }
+
   function runSearchWithQuery(queryText) {
     const input = document.querySelector(SEARCH_INPUT_SELECTOR);
     if (input) {
       setReactInputValue(input, queryText);
+    }
+    const panelInput = document.getElementById('tm-panel-search');
+    if (panelInput && panelInput.value !== queryText) {
+      panelInput.value = queryText;
     }
     saveCurrentSearch();
     updateListTitleLabel();
@@ -234,15 +252,22 @@
     const stat1Input = document.getElementById('tm-stat1-val');
     const stat2Select = document.getElementById('tm-stat2-select');
     const stat2Input = document.getElementById('tm-stat2-val');
+    const panelSearch = document.getElementById('tm-panel-search');
     const searchInput = document.querySelector(SEARCH_INPUT_SELECTOR);
     const autoCheckbox = document.getElementById('tm-auto-refresh-chk');
+
+    const activeQuery = panelSearch
+      ? panelSearch.value
+      : searchInput
+        ? searchInput.value
+        : '';
 
     const payload = {
       stat1: stat1Select ? stat1Select.value : 'INT',
       val1: stat1Input ? stat1Input.value : '',
       stat2: stat2Select ? stat2Select.value : 'Magic ATT',
       val2: stat2Input ? stat2Input.value : '',
-      query: searchInput ? searchInput.value : '',
+      query: activeQuery,
       sortOrder,
       autoRefresh: autoCheckbox ? Boolean(autoCheckbox.checked) : autoRefreshEnabled,
       collapsed: isCollapsed,
@@ -257,6 +282,7 @@
   function restoreSavedSearch() {
     const saved = loadSavedSearch();
     if (!saved) {
+      syncPanelSearchFromPage();
       updateListTitleLabel();
       return;
     }
@@ -265,6 +291,7 @@
     const stat1Input = document.getElementById('tm-stat1-val');
     const stat2Select = document.getElementById('tm-stat2-select');
     const stat2Input = document.getElementById('tm-stat2-val');
+    const panelSearch = document.getElementById('tm-panel-search');
     const searchInput = document.querySelector(SEARCH_INPUT_SELECTOR);
     const autoCheckbox = document.getElementById('tm-auto-refresh-chk');
 
@@ -284,6 +311,9 @@
     if (searchInput && saved.query && !searchInput.value) {
       setReactInputValue(searchInput, saved.query);
     }
+    if (panelSearch) {
+      panelSearch.value = (searchInput && searchInput.value) || saved.query || '';
+    }
 
     if (autoCheckbox && typeof saved.autoRefresh === 'boolean') {
       autoCheckbox.checked = saved.autoRefresh;
@@ -295,6 +325,7 @@
     }
 
     updateSortButtonUI();
+    syncPanelSearchFromPage();
     updateListTitleLabel();
   }
 
@@ -585,9 +616,10 @@
   }
 
   function normalizeGemTitle(title, usedCount, maxCount) {
-    const base = String(title || 'SUPERIOR GEMS')
-      .replace(/\s*\(\d+\s*\/\s*\d+\)\s*$/, '')
-      .trim() || 'SUPERIOR GEMS';
+    const base =
+      String(title || 'SUPERIOR GEMS')
+        .replace(/\s*\(\d+\s*\/\s*\d+\)\s*$/, '')
+        .trim() || 'SUPERIOR GEMS';
     const effectiveMax = Math.max(5, Number(maxCount) || 0, Number(usedCount) || 0);
     return `${base} (${usedCount}/${effectiveMax})`;
   }
@@ -822,7 +854,6 @@
   }
 
   function buildScrollSectionHtml(data, hasGemSection) {
-    // When an item has gems, omit the duplicated equipment/stimulator stat block
     if (hasGemSection) {
       return '';
     }
@@ -1083,6 +1114,12 @@
   }
 
   function triggerSearchAgain(fromAutoTimer = false) {
+    const panelSearch = document.getElementById('tm-panel-search');
+    const pageSearch = document.querySelector(SEARCH_INPUT_SELECTOR);
+    if (panelSearch && pageSearch && pageSearch.value !== panelSearch.value) {
+      setReactInputValue(pageSearch, panelSearch.value);
+    }
+
     saveCurrentSearch();
     updateListTitleLabel();
     matchCursor = -1;
@@ -1233,6 +1270,7 @@
       });
 
       syncActiveGemTooltipToRow();
+      syncPanelSearchFromPage();
       updateListTitleLabel();
       evaluateMatchesAndCounter();
     } finally {
@@ -1320,7 +1358,7 @@
 
     panel.innerHTML = `
       <div id="tm-kfm-drag-handle" style="padding:8px 10px;background:#1e293b;border-bottom:1px solid #334155;cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;">
-        <span>SCROLL FILTER</span>
+        <span>KuroMarket Helper v3</span>
         <button id="tm-collapse-btn" type="button" title="Collapse filter panel" style="width:22px;height:22px;line-height:1;background:#0f172a;color:#cbd5e1;border:1px solid #475569;border-radius:4px;cursor:pointer;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;">−</button>
       </div>
 
@@ -1354,9 +1392,11 @@
           <span id="tm-match-step" style="font-size:11px;color:#94a3b8;">0 / 0</span>
         </div>
 
+        <input id="tm-panel-search" type="text" placeholder="Type to search item..." style="width:100%;box-sizing:border-box;padding:6px 8px;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:5px;font-size:12px;outline:none;" />
+
         <div style="display:flex;gap:6px;">
           <button id="tm-search-again-btn" type="button" style="flex:1;padding:7px 10px;background:#0284c7;color:#f8fafc;font-weight:700;border:none;border-radius:5px;cursor:pointer;font-size:12px;">
-            Search Again
+            Search
           </button>
           <button id="tm-clear-btn" type="button" style="padding:7px 10px;background:#334155;color:#e2e8f0;font-weight:600;border:none;border-radius:5px;cursor:pointer;font-size:11px;">
             Reset
@@ -1402,6 +1442,7 @@
     const stat1Input = document.getElementById('tm-stat1-val');
     const stat2Select = document.getElementById('tm-stat2-select');
     const stat2Input = document.getElementById('tm-stat2-val');
+    const panelSearch = document.getElementById('tm-panel-search');
     const clearBtn = document.getElementById('tm-clear-btn');
     const searchAgainBtn = document.getElementById('tm-search-again-btn');
     const autoCheckbox = document.getElementById('tm-auto-refresh-chk');
@@ -1448,9 +1489,28 @@
       el.addEventListener('input', clampAndSave);
     });
 
+    panelSearch.addEventListener('input', () => {
+      const pageInput = document.querySelector(SEARCH_INPUT_SELECTOR);
+      if (pageInput) {
+        setReactInputValue(pageInput, panelSearch.value);
+      }
+      saveCurrentSearch();
+      updateListTitleLabel();
+    });
+
+    panelSearch.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        triggerSearchAgain(false);
+      }
+    });
+
     const mainSearchInput = document.querySelector(SEARCH_INPUT_SELECTOR);
     if (mainSearchInput) {
       mainSearchInput.addEventListener('input', () => {
+        if (document.activeElement !== panelSearch) {
+          panelSearch.value = mainSearchInput.value;
+        }
         saveCurrentSearch();
         updateListTitleLabel();
       });
