@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMarket Helper v3.4
+// @name         KuroMarket Helper v3.5
 // @namespace    http://tampermonkey.net/
-// @version      3.4
-// @description  KuroMarket Helper v3.4: header theme switcher (Light/Dark), recoded crisp white aura UI, auto-hide empty match list, scroll-to-top on search, centered Top Search buttons
+// @version      3.5
+// @description  KuroMarket Helper v3.5: fixes dark-theme search autofill/text/cancel-button bug, header theme switcher, aura UI, auto-hide empty match list
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -39,6 +39,7 @@
       surfaceBg: 'rgba(248, 250, 252, 0.95)',
       headerBg: 'linear-gradient(135deg, #f5f3ff 0%, #ede9fe 55%, #fae8ff 100%)',
       inputBg: '#ffffff',
+      autofillBg: '#f5f3ff',
       border: 'rgba(124, 58, 237, 0.16)',
       borderStrong: 'rgba(139, 92, 246, 0.34)',
       accentGrad: 'linear-gradient(90deg, #6d28d9 0%, #8b5cf6 52%, #c026d3 100%)',
@@ -71,7 +72,8 @@
       panelBg: 'rgba(9, 5, 16, 0.95)',
       surfaceBg: 'rgba(22, 11, 38, 0.86)',
       headerBg: 'linear-gradient(180deg, rgba(46, 16, 84, 0.95) 0%, rgba(18, 8, 32, 0.96) 100%)',
-      inputBg: 'rgba(13, 6, 24, 0.92)',
+      inputBg: '#120822',
+      autofillBg: '#1d0d36',
       border: 'rgba(192, 132, 252, 0.22)',
       borderStrong: 'rgba(217, 70, 239, 0.45)',
       accentGrad: 'linear-gradient(90deg, #7c3aed 0%, #a855f7 52%, #d946ef 100%)',
@@ -180,10 +182,10 @@
 
   function escapeHtml(str) {
     return String(str ?? '')
-      .replace(/&/g, '&')
-      .replace(/</g, '<')
-      .replace(/>/g, '>')
-      .replace(/"/g, '"');
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   function injectHelperStyles() {
@@ -195,6 +197,34 @@
     }
     const isLight = currentThemeName === 'light';
     styleEl.textContent = `
+      #tm-kfm-filter-menu {
+        color-scheme: ${isLight ? 'light' : 'dark'};
+      }
+      #tm-panel-search {
+        color: ${UI.text} !important;
+        caret-color: ${UI.sky} !important;
+        background: transparent !important;
+      }
+      #tm-panel-search:-webkit-autofill,
+      #tm-panel-search:-webkit-autofill:hover,
+      #tm-panel-search:-webkit-autofill:focus,
+      #tm-panel-search:-webkit-autofill:active {
+        -webkit-text-fill-color: ${UI.text} !important;
+        -webkit-box-shadow: 0 0 0 1000px ${UI.autofillBg} inset !important;
+        box-shadow: 0 0 0 1000px ${UI.autofillBg} inset !important;
+        transition: background-color 99999s ease-out 0s;
+      }
+      #tm-panel-search::-webkit-search-cancel-button {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 14px;
+        height: 14px;
+        cursor: pointer;
+        opacity: 0.8;
+        background: ${isLight ? '#64748b' : '#e9d5ff'};
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='black' d='M4.2 3.1 8 6.9l3.8-3.8 1.1 1.1L9.1 8l3.8 3.8-1.1 1.1L8 9.1l-3.8 3.8-1.1-1.1L6.9 8 3.1 4.2z'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='black' d='M4.2 3.1 8 6.9l3.8-3.8 1.1 1.1L9.1 8l3.8 3.8-1.1 1.1L8 9.1l-3.8 3.8-1.1-1.1L6.9 8 3.1 4.2z'/%3E%3C/svg%3E") center / contain no-repeat;
+      }
       #tm-panel-search::placeholder {
         color: ${isLight ? '#94a3b8' : '#a78bfa'};
         opacity: 1;
@@ -226,6 +256,7 @@
     const themeBtn = document.getElementById('tm-theme-btn');
     const collapseBtn = document.getElementById('tm-collapse-btn');
     const searchWrap = document.getElementById('tm-search-box-wrap');
+    const panelSearch = document.getElementById('tm-panel-search');
     const searchBtn = document.getElementById('tm-search-again-btn');
     const clearBtn = document.getElementById('tm-clear-btn');
     const autoLabel = document.getElementById('tm-auto-refresh-label');
@@ -286,6 +317,11 @@
     if (searchWrap) {
       searchWrap.style.background = UI.inputBg;
       searchWrap.style.borderColor = UI.borderStrong;
+    }
+
+    if (panelSearch) {
+      panelSearch.style.color = UI.text;
+      panelSearch.style.caretColor = UI.sky;
     }
 
     if (searchBtn) {
@@ -1628,7 +1664,7 @@
 
     panel.innerHTML = `
       <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;color:${UI.headerText};">
-        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v3.4</span>
+        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v3.5</span>
         <div style="display:flex;align-items:center;gap:5px;">
           <button id="tm-theme-btn" type="button" title="Switch to Dark theme" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">☾</button>
           <button id="tm-collapse-btn" type="button" title="Collapse filter panel" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;">−</button>
