@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v4.1
+// @name         KuroMS Helper v4.2
 // @namespace    https://play.playkuro.com/
-// @version      4.1
+// @version      4.2
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -386,7 +386,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v4.1';
+    titleLabel.textContent = 'KuroMS Helper v4.2';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#ffdcae 100%)',
         '-webkit-background-clip:text',
@@ -433,7 +433,11 @@
         mainCollapsed = Boolean(collapsed);
         bodyWrap.style.display = mainCollapsed ? 'none' : 'flex';
         collapseBtn.textContent = mainCollapsed ? '+' : '−';
+        // Collapsed: round all corners and hide the divider (colour only, so size stays the same).
+        headerRow.style.borderRadius = mainCollapsed ? '9px' : '9px 9px 0 0';
+        headerRow.style.borderBottomColor = mainCollapsed ? 'transparent' : 'rgba(255,226,190,0.18)';
     }
+    setMainCollapsed(mainCollapsed);
 
     function makeToggleRow(labelText, initialBadge = 'Disabled') {
         const row = document.createElement('div');
