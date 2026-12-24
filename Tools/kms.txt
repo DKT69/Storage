@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KuroMS Helper
 // @nameKuroMS Helper
-// @version      5.1
+// @version      5.2
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -11,7 +11,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.1';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.2';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -952,6 +952,8 @@
         timelapsCooldownRowObj.input.value = String(cfg.timelapsCooldownMin);
         syncBuff3Controls();
         syncAutoBuffMeVisibility();
+        uiScales = { ...DEFAULT_UI_SCALES };
+        saveScales();
         applyTheme();
         refreshConfigLabels();
     });
@@ -1019,7 +1021,7 @@
 
     const PIXEL_CSS = `
 #km-hud,#km-cfg{background:#DCD8E6!important;border:2px solid #181622!important;border-radius:0!important;box-shadow:inset -1px -1px 0 #ACA6BA,inset 1px 1px 0 #F7F5FA,3px 3px 0 #181622!important;backdrop-filter:none!important;color:#181622!important;image-rendering:pixelated}
-#km-hud{width:292px!important;padding:5px!important;transform:scale(0.8);transform-origin:top left}
+#km-hud{width:292px!important;padding:5px!important}
 #km-hud *{font-family:Silkscreen,monospace!important;letter-spacing:0!important;border-radius:0!important;transition:none!important}
 #km-adv div:has(>#km-enemy){background:transparent!important;border:0!important;padding:0 2px!important}
 #km-adv div:has(>#km-enemy)>span:first-child{color:#453F54!important}
@@ -1108,11 +1110,80 @@
         return list;
     }
 
+    // --- Resize: drag the right edge or bottom-right corner, double-click to reset ---
+    const UI_SCALE_KEY = 'kuroms_ui_scale_v1';
+    const DEFAULT_UI_SCALES = { pixel: 0.8, cyber: 1 };
+    const clampScale = (n, fallback) => (Number.isFinite(n) ? Math.min(1.5, Math.max(0.55, n)) : fallback);
+    let uiScales = { ...DEFAULT_UI_SCALES };
+    try {
+        const saved = JSON.parse(localStorage.getItem(UI_SCALE_KEY) || '{}');
+        uiScales.pixel = clampScale(saved.pixel, uiScales.pixel);
+        uiScales.cyber = clampScale(saved.cyber, uiScales.cyber);
+    } catch {
+        // keep defaults
+    }
+    const scaleKey = () => (cfg.theme === 'cyber' ? 'cyber' : 'pixel');
+
+    function applyScale() {
+        hud.style.transformOrigin = 'top left';
+        hud.style.transform = `scale(${uiScales[scaleKey()]})`;
+    }
+
+    function saveScales() {
+        try {
+            localStorage.setItem(UI_SCALE_KEY, JSON.stringify(uiScales));
+        } catch {
+            // ignore
+        }
+    }
+
+    let resizeDrag = null;
+    [
+        'top:0;bottom:14px;right:-4px;width:9px;cursor:ew-resize',
+        'right:-4px;bottom:-4px;width:16px;height:16px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 50%,#00F0FF 50%)'
+    ].forEach((css, i) => {
+        const handle = document.createElement('div');
+        handle.style.cssText = `position:absolute;z-index:20;${css}`;
+        handle.title = 'Drag to resize, double-click to reset';
+        handle.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const rect = hud.getBoundingClientRect();
+            resizeDrag = { x: e.clientX, y: e.clientY, w: rect.width, h: rect.height, corner: i === 1 };
+        });
+        handle.addEventListener('dblclick', (e) => {
+            e.stopPropagation();
+            uiScales[scaleKey()] = DEFAULT_UI_SCALES[scaleKey()];
+            applyScale();
+            saveScales();
+        });
+        hud.appendChild(handle);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (!resizeDrag) return;
+        const current = uiScales[scaleKey()];
+        let next = (resizeDrag.w + e.clientX - resizeDrag.x) / hud.offsetWidth;
+        if (resizeDrag.corner && Math.abs(e.clientY - resizeDrag.y) > Math.abs(e.clientX - resizeDrag.x)) {
+            next = (resizeDrag.h + e.clientY - resizeDrag.y) / hud.offsetHeight;
+        }
+        uiScales[scaleKey()] = clampScale(next, current);
+        applyScale();
+    });
+
+    window.addEventListener('mouseup', () => {
+        if (!resizeDrag) return;
+        resizeDrag = null;
+        saveScales();
+    });
+
     function applyTheme() {
         const pixel = cfg.theme !== 'cyber';
         theme.textContent = pixel ? PIXEL_CSS : CYBER_CSS;
         (pixel ? pixelCfgOrder() : cyberCfgOrder).forEach((el) => configPanel.appendChild(el));
         themeSelect.value = pixel ? 'pixel' : 'cyber';
+        applyScale();
     }
     applyTheme();
 
