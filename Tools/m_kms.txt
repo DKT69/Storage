@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMarket Helper v4.9
+// @name         KuroMarket Helper v5.0
 // @namespace    http://tampermonkey.net/
-// @version      4.9
-// @description  KuroMarket Helper v4.9: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
+// @version      5.0
+// @description  KuroMarket Helper v5.0: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -64,7 +64,7 @@
         amber: '#b45309',
         text: '#0f172a',
         muted: '#0369a1',
-        subtle: '#64748b',
+        subtle: '#000000',
         cardBg: 'rgba(255, 255, 255, 0.98)',
         cardBorder: 'rgba(2, 132, 199, 0.34)',
         cardShadow: '0 0 24px rgba(14, 165, 233, 0.14), 0 12px 28px rgba(15, 23, 42, 0.14)',
@@ -138,7 +138,7 @@
         amber: '#b45309',
         text: '#0f172a',
         muted: '#047857',
-        subtle: '#64748b',
+        subtle: '#000000',
         cardBg: 'rgba(255, 255, 255, 0.98)',
         cardBorder: 'rgba(5, 150, 105, 0.34)',
         cardShadow: '0 0 24px rgba(16, 185, 129, 0.14), 0 12px 28px rgba(15, 23, 42, 0.14)',
@@ -212,7 +212,7 @@
         amber: '#b45309',
         text: '#0f172a',
         muted: '#334155',
-        subtle: '#64748b',
+        subtle: '#000000',
         cardBg: 'rgba(255, 255, 255, 0.98)',
         cardBorder: 'rgba(15, 23, 42, 0.26)',
         cardShadow: '0 0 20px rgba(15, 23, 42, 0.08), 0 12px 28px rgba(15, 23, 42, 0.14)',
@@ -286,7 +286,7 @@
         amber: '#b45309',
         text: '#0f172a',
         muted: '#c2410c',
-        subtle: '#64748b',
+        subtle: '#000000',
         cardBg: 'rgba(255, 255, 255, 0.98)',
         cardBorder: 'rgba(234, 88, 12, 0.34)',
         cardShadow: '0 0 24px rgba(249, 115, 22, 0.13), 0 12px 28px rgba(15, 23, 42, 0.14)',
@@ -480,16 +480,16 @@
         height: 14px;
         cursor: pointer;
         opacity: 0.8;
-        background: ${isLight ? '#64748b' : '#e2e8f0'};
+        background: ${isLight ? '#000000' : '#e2e8f0'};
         -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='black' d='M4.2 3.1 8 6.9l3.8-3.8 1.1 1.1L9.1 8l3.8 3.8-1.1 1.1L8 9.1l-3.8 3.8-1.1-1.1L6.9 8 3.1 4.2z'/%3E%3C/svg%3E") center / contain no-repeat;
         mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='black' d='M4.2 3.1 8 6.9l3.8-3.8 1.1 1.1L9.1 8l3.8 3.8-1.1 1.1L8 9.1l-3.8 3.8-1.1-1.1L6.9 8 3.1 4.2z'/%3E%3C/svg%3E") center / contain no-repeat;
       }
       #tm-panel-search::placeholder {
-        color: ${isLight ? '#94a3b8' : '#64748b'};
+        color: ${isLight ? '#000000' : '#64748b'};
         opacity: 1;
       }
       #tm-stat1-val::placeholder, #tm-stat2-val::placeholder {
-        color: ${isLight ? '#94a3b8' : '#64748b'};
+        color: ${isLight ? '#000000' : '#64748b'};
       }
       #tm-matches-list::-webkit-scrollbar {
         width: 6px;
@@ -2060,7 +2060,7 @@
 
     panel.innerHTML = `
       <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;color:${UI.headerText};">
-        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v4.9</span>
+        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v5.0</span>
         <div style="display:flex;align-items:center;gap:4px;">
           <button id="tm-mode-btn" type="button" title="Switch to Black background" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">☾</button>
           <button id="tm-theme-btn" type="button" title="Switch accent color" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${PALETTES[currentThemeName].icon}</button>
