@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v4.2
+// @name         KuroMS Helper v4.4
 // @namespace    https://play.playkuro.com/
-// @version      4.2
+// @version      4.4
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -309,6 +309,7 @@
     // Auto Buff Me (@buffme) state
     let buffMeActive = false;
     let buffMeToken = 0;
+    let buffMeFails = 0;
     let buffMeRemainingSec = BUFF_ME_COOLDOWN_SEC;
     let buffMeWaitTicker = null;
     let buffMeCooldownTicker = null;
@@ -321,6 +322,9 @@
     let triggeredForEvent = false;
 
     let stream = null;
+    let captureStarting = false;
+    let chatBusy = false;
+    let pollInFlight = false;
     let video = null;
     let canvas = null;
     let ctx = null;
@@ -386,7 +390,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v4.2';
+    titleLabel.textContent = 'KuroMS Helper v4.4';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#ffdcae 100%)',
         '-webkit-background-clip:text',
@@ -656,6 +660,7 @@
                 row: rowEl,
                 startX: e.clientX,
                 startY: e.clientY,
+                shadow: rowEl.style.boxShadow,
                 moved: false
             };
         });
@@ -663,6 +668,7 @@
         rowEl.addEventListener('click', (e) => {
             e.stopPropagation();
             if (ignoreTargetFn && ignoreTargetFn(e.target)) return;
+            e.preventDefault();
             if (suppressRowClick) {
                 return;
             }
@@ -1809,8 +1815,8 @@
     function buffMeTypeText(text) {
         const target = document.activeElement;
         if (target && target.isContentEditable) {
-            document.execCommand('insertText', false, text);
-        } else if (target && 'value' in target) {
+            return document.execCommand('insertText', false, text);
+        } else if (target && (target.tagName === 'TEXTAREA' || (target.tagName === 'INPUT' && ['text', 'search'].includes(target.type)))) {
             const setter = Object.getOwnPropertyDescriptor(
                 Object.getPrototypeOf(target), 'value'
             )?.set;
@@ -1821,24 +1827,32 @@
             target.dispatchEvent(new Event('input', {
                 bubbles: true
             }));
+            return true;
         }
+        return false;
     }
 
-    async function buffMeSendSequence() {
+    async function buffMeSendSequence(isCancelled) {
         // 第一次 Enter：打开聊天框
+        // Take focus off the helper's own checkbox
+        if (hud.contains(document.activeElement)) document.activeElement.blur();
         buffMeKey('Enter', 'Enter', 13);
         await sleep(800);
+        if (isCancelled()) return;
 
         // 输入指令
-        buffMeTypeText(BUFF_ME_COMMAND_TEXT);
+        const typed = buffMeTypeText(BUFF_ME_COMMAND_TEXT);
         await sleep(800);
+        if (isCancelled()) return;
 
         // 第二次 Enter：提交指令
         buffMeKey('Enter', 'Enter', 13);
         await sleep(500);
+        if (isCancelled()) return;
 
         // 第三次 Enter：完成发送
         buffMeKey('Enter', 'Enter', 13);
+        return typed;
     }
 
     function startHoldingSpec(spec, getActiveFlag, setTimer, setDownSpec) {
@@ -1849,7 +1863,7 @@
             dispatchKeySpec('keypress', spec, false);
         }
         const intervalId = setInterval(() => {
-            if (!getActiveFlag()) return;
+            if (!getActiveFlag() || chatBusy) return;
             dispatchKeySpec('keydown', spec, true);
         }, HOLD_X_PULSE_MS);
         setTimer(intervalId);
@@ -2004,12 +2018,14 @@
         setBadgeState(autoMaPotUi.badge, true, formatMMSS(maPotRemainingSec));
         syncHeaderDot();
 
+        let maPotRemainingSecEnd = Date.now() + maPotRemainingSec * 1000;
         maPotTicker = setInterval(() => {
             if (!autoMaPotRunning) return;
-            maPotRemainingSec--;
+            maPotRemainingSec = Math.ceil((maPotRemainingSecEnd - Date.now()) / 1000);
             if (maPotRemainingSec <= 0) {
                 dispatchSingleSpec(cfg.actions.maPotKey);
                 maPotRemainingSec = getMaPotCooldownSec();
+                maPotRemainingSecEnd = Date.now() + maPotRemainingSec * 1000;
             }
             setBadgeState(autoMaPotUi.badge, true, formatMMSS(maPotRemainingSec));
         }, 1000);
@@ -2096,11 +2112,13 @@
 
         runFishingSequence();
 
+        let fishingRemainingSecEnd = Date.now() + fishingRemainingSec * 1000;
         fishingTicker = setInterval(() => {
             if (!autoFishingRunning) return;
-            fishingRemainingSec--;
+            fishingRemainingSec = Math.ceil((fishingRemainingSecEnd - Date.now()) / 1000);
             if (fishingRemainingSec <= 0) {
                 fishingRemainingSec = FISHING_CYCLE_INTERVAL_SEC;
+                fishingRemainingSecEnd = Date.now() + fishingRemainingSec * 1000;
                 runFishingSequence();
             }
             setBadgeState(autoFishingUi.badge, true, formatMMSS(fishingRemainingSec));
@@ -2176,7 +2194,7 @@
         dispatchKeySpec('keydown', keySpec, false);
 
         echoHoldPulseTimer = setInterval(() => {
-            if (!buffEchoEnabled || activeHeldEchoKey !== keySpec) return;
+            if (chatBusy || !buffEchoEnabled || activeHeldEchoKey !== keySpec) return;
             dispatchKeySpec('keydown', keySpec, true);
         }, ECHO_HOLD_PULSE_MS);
 
@@ -2199,13 +2217,14 @@
         echoRemainingSec = getEchoCooldownSec();
         setBadgeState(echoBadge, true, formatMMSS(echoRemainingSec));
 
+        let echoRemainingSecEnd = Date.now() + echoRemainingSec * 1000;
         echoCooldownTicker = setInterval(() => {
             if (!buffEchoEnabled) {
                 clearInterval(echoCooldownTicker);
                 echoCooldownTicker = null;
                 return;
             }
-            echoRemainingSec--;
+            echoRemainingSec = Math.ceil((echoRemainingSecEnd - Date.now()) / 1000);
             if (echoRemainingSec <= 0) {
                 clearInterval(echoCooldownTicker);
                 echoCooldownTicker = null;
@@ -2298,13 +2317,14 @@
         buffMeRemainingSec = BUFF_ME_COOLDOWN_SEC;
         setBadgeState(buffMeBadge, true, formatMMSS(buffMeRemainingSec));
 
+        let buffMeRemainingSecEnd = Date.now() + buffMeRemainingSec * 1000;
         buffMeCooldownTicker = setInterval(() => {
             if (!buffMeActive || token !== buffMeToken) {
                 clearInterval(buffMeCooldownTicker);
                 buffMeCooldownTicker = null;
                 return;
             }
-            buffMeRemainingSec--;
+            buffMeRemainingSec = Math.ceil((buffMeRemainingSecEnd - Date.now()) / 1000);
             if (buffMeRemainingSec <= 0) {
                 clearInterval(buffMeCooldownTicker);
                 buffMeCooldownTicker = null;
@@ -2318,8 +2338,31 @@
     async function executeBuffMeCommand(token) {
         if (!buffMeActive || token !== buffMeToken) return;
         setBadgeState(buffMeBadge, true, 'Sending...');
-        await buffMeSendSequence();
+        let sent = false;
+        chatBusy = true;
+        try {
+            sent = await buffMeSendSequence(() => !buffMeActive || token !== buffMeToken);
+        } finally {
+            chatBusy = false;
+        }
         if (!buffMeActive || token !== buffMeToken) return;
+
+        if (!sent) {
+            // Could not type the command: retry soon instead of waiting an hour
+            buffMeFails++;
+            if (buffMeFails >= 3) {
+                setBuffMeActive(false);
+                setBadgeState(buffMeBadge, false, 'No chat');
+                return;
+            }
+            setBadgeState(buffMeBadge, true, 'Retry 30s');
+            buffMePostSendTimer = setTimeout(() => {
+                buffMePostSendTimer = null;
+                runBuffMeSequence(token);
+            }, 30000);
+            return;
+        }
+        buffMeFails = 0;
 
         setBadgeState(buffMeBadge, true, 'Wait 2s');
         buffMePostSendTimer = setTimeout(() => {
@@ -2356,6 +2399,7 @@
     function setBuffMeActive(active) {
         const next = Boolean(active) && Boolean(cfg.autoBuffMeEnabled);
         buffMeToken++;
+        buffMeFails = 0;
         const currentToken = buffMeToken;
         buffMeActive = next;
         buffMeCheckbox.checked = next;
@@ -2395,6 +2439,7 @@
     buffMeRow.addEventListener('click', (e) => {
         e.stopPropagation();
         if (e.target === buffMeCheckbox) return;
+        e.preventDefault();
         setBuffMeActive(!buffMeActive);
     });
 
@@ -2546,7 +2591,7 @@
     window.addEventListener('mouseup', () => {
         if (rowReorderDrag) {
             rowReorderDrag.row.style.opacity = '1';
-            rowReorderDrag.row.style.boxShadow = 'none';
+            if (rowReorderDrag.moved) rowReorderDrag.row.style.boxShadow = rowReorderDrag.shadow;
             clearRowDropHighlights();
             if (rowReorderDrag.moved) {
                 saveFeatureOrder(featureOrder);
@@ -2630,6 +2675,9 @@
         if (buffEchoEnabled) {
             setBuffEchoEnabled(false);
         }
+        if (buffMeActive) {
+            setBuffMeActive(false);
+        }
     }
 
     function triggerTradeAndFishing(enemyCountVal, shouldCollapseUi = false) {
@@ -2645,13 +2693,15 @@
     }
 
     function pollReceiverOnce() {
-        if (relayMode !== 'receiver') return;
+        if (relayMode !== 'receiver' || pollInFlight) return;
+        pollInFlight = true;
 
         requestRelay(
             'GET',
             '/poll',
             null,
             (text) => {
+                pollInFlight = false;
                 let data = {};
                 try {
                     data = text ? JSON.parse(text) : {};
@@ -2678,13 +2728,15 @@
                     if (eCount > 0) {
                         triggerTradeAndFishing(eCount, true);
                     }
-                } else if (id === 0 && eCount === 0) {
-                    lastTriggerId = 0;
+                } else if (id < lastTriggerId) {
+                    // server restarted or was reset: follow its new numbering
+                    lastTriggerId = id;
                 }
 
                 updateRelayBadge();
             },
             () => {
+                pollInFlight = false;
                 updateRelayBadge();
             },
             true
@@ -2754,7 +2806,7 @@
         }
 
         const nearYellow = new Uint8Array(total);
-        const pad = 10;
+        const pad = 2; // ignore only red touching your own yellow dot (was 10)
         for (let y = 0; y < height; y++) {
             for (let x = 0; x < width; x++) {
                 if (!yellowMask[y * width + x]) continue;
@@ -2786,9 +2838,6 @@
         soloBotEnabled = Boolean(enabled);
         syncRelayAndReceiverUI();
         setBadgeState(soloUi.badge, soloBotEnabled, soloBotEnabled ? 'Running' : 'Disabled');
-        if (!soloBotEnabled && buffEchoEnabled) {
-            setBuffEchoEnabled(false);
-        }
         syncHeaderDot();
     }
 
@@ -2835,10 +2884,16 @@
     }
 
     async function toggleSoloBotF6() {
+        if (captureStarting) return;
         if (timerId || stream) {
             stopCapture();
-        } else {
+            return;
+        }
+        captureStarting = true;
+        try {
             await startCapture();
+        } finally {
+            captureStarting = false;
         }
     }
 
@@ -2942,6 +2997,10 @@
         }
 
         if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+            return;
+        }
+
+        if ((e.ctrlKey && e.key !== 'Control') || (e.altKey && e.key !== 'Alt') || (e.metaKey && e.key !== 'Meta')) {
             return;
         }
 
