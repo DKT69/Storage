@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v3.9
+// @name         KuroMS Helper v4.0
 // @namespace    https://play.playkuro.com/
-// @version      3.9
+// @version      4.0
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -332,9 +332,9 @@
             'width:19px',
             'height:17px',
             'border-radius:5px',
-            'border:1px solid rgba(129,140,248,0.42)',
-            'background:rgba(129,140,248,0.2)',
-            'color:#c7d2fe',
+            'border:1px solid rgba(255,176,84,0.42)',
+            'background:rgba(255,176,84,0.2)',
+            'color:#ffdcae',
             'font:bold 11px/1 monospace',
             'padding:0',
             'transition:background 0.15s ease,border-color 0.15s ease,color 0.15s ease'
@@ -348,11 +348,11 @@
         'left:220px',
         'width:205px',
         'z-index:2147483647',
-        'background:linear-gradient(180deg,rgba(19,25,38,0.92) 0%,rgba(11,15,24,0.95) 100%)',
+        'background:linear-gradient(180deg,rgba(32,29,36,0.92) 0%,rgba(18,17,22,0.95) 100%)',
         'backdrop-filter:blur(12px)',
         '-webkit-backdrop-filter:blur(12px)',
-        'color:#e6edf7',
-        'border:1px solid rgba(148,163,184,0.22)',
+        'color:#f3eee8',
+        'border:1px solid rgba(255,226,190,0.22)',
         'border-radius:10px',
         'padding:0',
         'overflow:visible',
@@ -372,8 +372,8 @@
         'display:flex',
         'align-items:center',
         'justify-content:space-between',
-        'background:linear-gradient(90deg,rgba(14,165,233,0.22) 0%,rgba(99,102,241,0.22) 100%)',
-        'border-bottom:1px solid rgba(148,163,184,0.18)',
+        'background:linear-gradient(90deg,rgba(255,152,56,0.22) 0%,rgba(244,114,94,0.22) 100%)',
+        'border-bottom:1px solid rgba(255,226,190,0.18)',
         'border-radius:10px 10px 0 0',
         'padding:6px 8px',
         'box-sizing:border-box'
@@ -386,9 +386,9 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v3.9';
+    titleLabel.textContent = 'KuroMS Helper v4.0';
     titleLabel.style.cssText = [
-        'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
+        'background:linear-gradient(90deg,#f8fafc 0%,#ffdcae 100%)',
         '-webkit-background-clip:text',
         '-webkit-text-fill-color:transparent'
     ].join(';');
@@ -407,9 +407,9 @@
         'width:19px',
         'height:17px',
         'border-radius:5px',
-        'border:1px solid rgba(56,189,248,0.35)',
-        'background:rgba(14,165,233,0.2)',
-        'color:#bae6fd',
+        'border:1px solid rgba(255,176,84,0.35)',
+        'background:rgba(255,152,56,0.2)',
+        'color:#ffdcae',
         'font:bold 11px/1 monospace',
         'padding:0'
     ].join(';');
@@ -442,8 +442,8 @@
             'display:flex',
             'align-items:center',
             'justify-content:space-between',
-            'background:rgba(30,41,59,0.48)',
-            'border:1px solid rgba(148,163,184,0.14)',
+            'background:rgba(64,58,70,0.48)',
+            'border:1px solid rgba(255,226,190,0.14)',
             'border-radius:7px',
             'padding:4px 7px',
             'transition:background 0.15s ease,border-color 0.15s ease'
@@ -451,7 +451,7 @@
 
         const left = document.createElement('span');
         left.textContent = labelText;
-        left.style.cssText = 'font-weight:600;color:#e2e8f0;';
+        left.style.cssText = 'font-weight:600;color:#f1ebe4;';
 
         const badge = document.createElement('span');
         badge.textContent = initialBadge;
@@ -461,9 +461,9 @@
             'font-family:monospace',
             'padding:1.5px 6px',
             'border-radius:999px',
-            'background:rgba(100,116,139,0.2)',
-            'color:#94a3b8',
-            'border:1px solid rgba(148,163,184,0.25)'
+            'background:rgba(140,130,145,0.2)',
+            'color:#a8a0ab',
+            'border:1px solid rgba(255,226,190,0.25)'
         ].join(';');
 
         row.appendChild(left);
@@ -484,8 +484,8 @@
         'align-items:center',
         'justify-content:space-between',
         'gap:6px',
-        'background:rgba(30,41,59,0.48)',
-        'border:1px solid rgba(148,163,184,0.14)',
+        'background:rgba(64,58,70,0.48)',
+        'border:1px solid rgba(255,226,190,0.14)',
         'border-radius:7px',
         'padding:4px 7px',
         'transition:background 0.15s ease,border-color 0.15s ease,box-shadow 0.15s ease'
@@ -498,7 +498,7 @@
         'align-items:center',
         'gap:6px',
         'font-weight:600',
-        'color:#e2e8f0',
+        'color:#f1ebe4',
         'margin:0',
         'min-width:0'
     ].join(';');
@@ -511,7 +511,7 @@
         'height:12px',
         'margin:0',
         'flex-shrink:0',
-        'accent-color:#22d3ee'
+        'accent-color:#ffb054'
     ].join(';');
 
     const echoLabelText = document.createElement('span');
@@ -530,9 +530,9 @@
         'font-family:monospace',
         'padding:1.5px 6px',
         'border-radius:999px',
-        'background:rgba(100,116,139,0.2)',
-        'color:#94a3b8',
-        'border:1px solid rgba(148,163,184,0.25)',
+        'background:rgba(140,130,145,0.2)',
+        'color:#a8a0ab',
+        'border:1px solid rgba(255,226,190,0.25)',
         'transition:all 0.15s ease'
     ].join(';');
 
@@ -546,8 +546,8 @@
         'align-items:center',
         'justify-content:space-between',
         'gap:6px',
-        'background:rgba(30,41,59,0.48)',
-        'border:1px solid rgba(148,163,184,0.14)',
+        'background:rgba(64,58,70,0.48)',
+        'border:1px solid rgba(255,226,190,0.14)',
         'border-radius:7px',
         'padding:4px 7px',
         'transition:background 0.15s ease,border-color 0.15s ease,box-shadow 0.15s ease'
@@ -560,7 +560,7 @@
         'align-items:center',
         'gap:6px',
         'font-weight:600',
-        'color:#e2e8f0',
+        'color:#f1ebe4',
         'margin:0',
         'min-width:0'
     ].join(';');
@@ -573,7 +573,7 @@
         'height:12px',
         'margin:0',
         'flex-shrink:0',
-        'accent-color:#38bdf8'
+        'accent-color:#ffb054'
     ].join(';');
 
     const buffMeLabelText = document.createElement('span');
@@ -592,9 +592,9 @@
         'font-family:monospace',
         'padding:1.5px 6px',
         'border-radius:999px',
-        'background:rgba(100,116,139,0.2)',
-        'color:#94a3b8',
-        'border:1px solid rgba(148,163,184,0.25)',
+        'background:rgba(140,130,145,0.2)',
+        'color:#a8a0ab',
+        'border:1px solid rgba(255,226,190,0.25)',
         'transition:all 0.15s ease'
     ].join(';');
 
@@ -637,8 +637,8 @@
 
     function clearRowDropHighlights() {
         Object.values(featureRowMap).forEach((item) => {
-            item.row.style.borderTopColor = 'rgba(148,163,184,0.14)';
-            item.row.style.borderBottomColor = 'rgba(148,163,184,0.14)';
+            item.row.style.borderTopColor = 'rgba(255,226,190,0.14)';
+            item.row.style.borderBottomColor = 'rgba(255,226,190,0.14)';
         });
     }
 
@@ -671,8 +671,8 @@
         'display:flex',
         'flex-direction:column',
         'gap:4px',
-        'background:rgba(15,23,42,0.58)',
-        'border:1px solid rgba(56,189,248,0.2)',
+        'background:rgba(12,11,15,0.58)',
+        'border:1px solid rgba(255,176,84,0.2)',
         'border-radius:8px',
         'padding:5px'
     ].join(';');
@@ -690,7 +690,7 @@
     const advTitle = document.createElement('span');
     advTitle.textContent = 'Advanced';
     advTitle.style.cssText = [
-        'background:linear-gradient(90deg,#22d3ee 0%,#a78bfa 100%)',
+        'background:linear-gradient(90deg,#ffb054 0%,#ff8f73 100%)',
         '-webkit-background-clip:text',
         '-webkit-text-fill-color:transparent',
         'letter-spacing:0.35px'
@@ -728,9 +728,9 @@
     pingLine.style.cssText = [
         'font-family:monospace',
         'font-size:9px',
-        'color:#94a3b8',
-        'background:rgba(15,23,42,0.7)',
-        'border:1px solid rgba(148,163,184,0.12)',
+        'color:#a8a0ab',
+        'background:rgba(12,11,15,0.7)',
+        'border:1px solid rgba(255,226,190,0.12)',
         'border-radius:5px',
         'padding:2.5px 5px',
         'white-space:nowrap',
@@ -755,7 +755,7 @@
         return b;
     }
 
-    const resetRelayBtn = makeActionBtn('Reset Relay', '#334155');
+    const resetRelayBtn = makeActionBtn('Reset Relay', '#3f3946');
     resetRelayBtn.style.width = '100%';
     resetRelayBtn.title = 'Reset relay id and enemy count back to 0';
     advBody.appendChild(resetRelayBtn);
@@ -767,8 +767,8 @@
         'width:185px',
         'height:56px',
         'display:block',
-        'background:#050811',
-        'border:1px solid rgba(56,189,248,0.22)',
+        'background:#0c0b0f',
+        'border:1px solid rgba(255,176,84,0.22)',
         'border-radius:6px',
         'image-rendering:pixelated',
         'box-sizing:border-box'
@@ -781,15 +781,15 @@
         'display:flex',
         'align-items:center',
         'justify-content:space-between',
-        'background:rgba(30,41,59,0.5)',
-        'border:1px solid rgba(148,163,184,0.14)',
+        'background:rgba(64,58,70,0.5)',
+        'border:1px solid rgba(255,226,190,0.14)',
         'border-radius:6px',
         'padding:3.5px 6px'
     ].join(';');
 
     const enemyLabel = document.createElement('span');
     enemyLabel.textContent = 'Enemy count:';
-    enemyLabel.style.cssText = 'font-weight:600;color:#cbd5e1;';
+    enemyLabel.style.cssText = 'font-weight:600;color:#d8d0d6;';
 
     const enemyValue = document.createElement('span');
     enemyValue.textContent = '0';
@@ -811,8 +811,8 @@
     const actionRow = document.createElement('div');
     actionRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:5px;';
 
-    const selectMapBtn = makeActionBtn('Map Box', '#0284c7');
-    const selectTradeBtn = makeActionBtn('Trade Box', '#4f46e5');
+    const selectMapBtn = makeActionBtn('Map Box', '#b45309');
+    const selectTradeBtn = makeActionBtn('Trade Box', '#9f3a2c');
 
     actionRow.appendChild(selectMapBtn);
     actionRow.appendChild(selectTradeBtn);
@@ -831,11 +831,11 @@
         'display:none',
         'flex-direction:column',
         'gap:5px',
-        'background:linear-gradient(180deg,rgba(19,25,38,0.97) 0%,rgba(11,15,24,0.99) 100%)',
+        'background:linear-gradient(180deg,rgba(32,29,36,0.97) 0%,rgba(18,17,22,0.99) 100%)',
         'backdrop-filter:blur(12px)',
         '-webkit-backdrop-filter:blur(12px)',
-        'color:#e6edf7',
-        'border:1px solid rgba(56,189,248,0.32)',
+        'color:#f3eee8',
+        'border:1px solid rgba(255,176,84,0.32)',
         'border-radius:10px',
         'padding:7px',
         'box-sizing:border-box',
@@ -850,14 +850,14 @@
         'align-items:center',
         'justify-content:space-between',
         'padding-bottom:4px',
-        'border-bottom:1px solid rgba(148,163,184,0.18)',
+        'border-bottom:1px solid rgba(255,226,190,0.18)',
         'font-weight:700',
         'font-size:10.5px'
     ].join(';');
 
     const cfgTitle = document.createElement('span');
     cfgTitle.textContent = 'Key & Timing Config';
-    cfgTitle.style.cssText = 'color:#7dd3fc;';
+    cfgTitle.style.cssText = 'color:#ffc57a;';
 
     const cfgCloseBtn = document.createElement('button');
     cfgCloseBtn.textContent = '✕';
@@ -867,9 +867,9 @@
         'width:18px',
         'height:16px',
         'border-radius:4px',
-        'border:1px solid rgba(148,163,184,0.28)',
-        'background:rgba(30,41,59,0.8)',
-        'color:#e2e8f0',
+        'border:1px solid rgba(255,226,190,0.28)',
+        'background:rgba(64,58,70,0.8)',
+        'color:#f1ebe4',
         'font:bold 10px/1 monospace',
         'padding:0'
     ].join(';');
@@ -880,7 +880,7 @@
 
     const cfgHint = document.createElement('div');
     cfgHint.textContent = 'Click any key button and press a key.';
-    cfgHint.style.cssText = 'font-size:9px;color:#94a3b8;font-family:monospace;';
+    cfgHint.style.cssText = 'font-size:9px;color:#a8a0ab;font-family:monospace;';
     configPanel.appendChild(cfgHint);
 
     const bindingButtons = [];
@@ -895,9 +895,9 @@
             'min-width:58px',
             'padding:2px 6px',
             'border-radius:5px',
-            'border:1px solid rgba(56,189,248,0.35)',
-            'background:rgba(15,23,42,0.85)',
-            'color:#bae6fd',
+            'border:1px solid rgba(255,176,84,0.35)',
+            'background:rgba(12,11,15,0.85)',
+            'color:#ffdcae',
             'font:bold 9.5px monospace',
             'text-align:center',
             'flex-shrink:0'
@@ -910,12 +910,12 @@
                 listeningBinding.btn.textContent = formatKeyLabel(
                     cfg[listeningBinding.group][listeningBinding.field]
                 );
-                listeningBinding.btn.style.background = 'rgba(15,23,42,0.85)';
-                listeningBinding.btn.style.color = '#bae6fd';
+                listeningBinding.btn.style.background = 'rgba(12,11,15,0.85)';
+                listeningBinding.btn.style.color = '#ffdcae';
             }
             listeningBinding = { group, field, btn };
             btn.textContent = 'Press...';
-            btn.style.background = '#0284c7';
+            btn.style.background = '#b45309';
             btn.style.color = '#ffffff';
         });
 
@@ -930,15 +930,15 @@
             'align-items:center',
             'justify-content:space-between',
             'gap:6px',
-            'background:rgba(30,41,59,0.52)',
-            'border:1px solid rgba(148,163,184,0.14)',
+            'background:rgba(64,58,70,0.52)',
+            'border:1px solid rgba(255,226,190,0.14)',
             'border-radius:6px',
             'padding:3px 6px'
         ].join(';');
 
         const lbl = document.createElement('span');
         lbl.textContent = label;
-        lbl.style.cssText = 'color:#e2e8f0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+        lbl.style.cssText = 'color:#f1ebe4;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 
         const btn = makeKeyBindButton(group, field);
         row.appendChild(lbl);
@@ -954,15 +954,15 @@
             'align-items:center',
             'justify-content:space-between',
             'gap:6px',
-            'background:rgba(30,41,59,0.52)',
-            'border:1px solid rgba(148,163,184,0.14)',
+            'background:rgba(64,58,70,0.52)',
+            'border:1px solid rgba(255,226,190,0.14)',
             'border-radius:6px',
             'padding:3.5px 6px'
         ].join(';');
 
         const lbl = document.createElement('span');
         lbl.textContent = label;
-        lbl.style.cssText = 'color:#e2e8f0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+        lbl.style.cssText = 'color:#f1ebe4;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 
         const input = document.createElement('input');
         input.type = 'text';
@@ -975,8 +975,8 @@
             'padding:2px 0',
             'margin:0',
             'border-radius:5px',
-            'border:1px solid rgba(56,189,248,0.35)',
-            'background:rgba(15,23,42,0.88)',
+            'border:1px solid rgba(255,176,84,0.35)',
+            'background:rgba(12,11,15,0.88)',
             'color:#f8fafc',
             'font:bold 9.5px monospace',
             'text-align:center',
@@ -1016,7 +1016,7 @@
 
     const hkSectionLabel = document.createElement('div');
     hkSectionLabel.textContent = 'HOTKEYS (F1-F6)';
-    hkSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#38bdf8;letter-spacing:0.4px;margin-top:2px;';
+    hkSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#ffb054;letter-spacing:0.4px;margin-top:2px;';
     configPanel.appendChild(hkSectionLabel);
 
     addBindRow(configPanel, 'Toggle Auto MT', 'hotkeys', 'f1');
@@ -1028,7 +1028,7 @@
 
     const actSectionLabel = document.createElement('div');
     actSectionLabel.textContent = 'ACTION KEYS & TIMINGS';
-    actSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#a78bfa;letter-spacing:0.4px;margin-top:3px;';
+    actSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#ff8f73;letter-spacing:0.4px;margin-top:3px;';
     configPanel.appendChild(actSectionLabel);
 
     addBindRow(configPanel, 'Auto MT Hold', 'actions', 'mtKey');
@@ -1041,8 +1041,8 @@
         'align-items:center',
         'justify-content:space-between',
         'gap:6px',
-        'background:rgba(30,41,59,0.52)',
-        'border:1px solid rgba(148,163,184,0.14)',
+        'background:rgba(64,58,70,0.52)',
+        'border:1px solid rgba(255,226,190,0.14)',
         'border-radius:6px',
         'padding:3px 6px'
     ].join(';');
@@ -1053,7 +1053,7 @@
         'display:flex',
         'align-items:center',
         'gap:5px',
-        'color:#e2e8f0',
+        'color:#f1ebe4',
         'font-weight:600',
         'margin:0',
         'min-width:0'
@@ -1068,7 +1068,7 @@
         'height:12px',
         'margin:0',
         'flex-shrink:0',
-        'accent-color:#38bdf8'
+        'accent-color:#ffb054'
     ].join(';');
 
     const buff2Lbl = document.createElement('span');
@@ -1100,8 +1100,8 @@
         'align-items:center',
         'justify-content:space-between',
         'gap:6px',
-        'background:rgba(30,41,59,0.52)',
-        'border:1px solid rgba(148,163,184,0.14)',
+        'background:rgba(64,58,70,0.52)',
+        'border:1px solid rgba(255,226,190,0.14)',
         'border-radius:6px',
         'padding:3px 6px'
     ].join(';');
@@ -1112,7 +1112,7 @@
         'display:flex',
         'align-items:center',
         'gap:5px',
-        'color:#e2e8f0',
+        'color:#f1ebe4',
         'font-weight:600',
         'margin:0',
         'min-width:0'
@@ -1127,7 +1127,7 @@
         'height:12px',
         'margin:0',
         'flex-shrink:0',
-        'accent-color:#38bdf8'
+        'accent-color:#ffb054'
     ].join(';');
 
     const buff3Lbl = document.createElement('span');
@@ -1227,7 +1227,7 @@
 
     const cmdSectionLabel = document.createElement('div');
     cmdSectionLabel.textContent = 'AUTO COMMAND';
-    cmdSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#22d3ee;letter-spacing:0.4px;margin-top:3px;';
+    cmdSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#ffb054;letter-spacing:0.4px;margin-top:3px;';
     configPanel.appendChild(cmdSectionLabel);
 
     const autoBuffMeCfgRow = document.createElement('div');
@@ -1237,15 +1237,15 @@
         'align-items:center',
         'justify-content:space-between',
         'gap:6px',
-        'background:rgba(30,41,59,0.52)',
-        'border:1px solid rgba(148,163,184,0.14)',
+        'background:rgba(64,58,70,0.52)',
+        'border:1px solid rgba(255,226,190,0.14)',
         'border-radius:6px',
         'padding:3px 6px'
     ].join(';');
 
     const autoBuffMeCfgLbl = document.createElement('span');
     autoBuffMeCfgLbl.textContent = 'Auto Buff Me';
-    autoBuffMeCfgLbl.style.cssText = 'color:#e2e8f0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    autoBuffMeCfgLbl.style.cssText = 'color:#f1ebe4;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 
     const autoBuffMeCfgBadge = document.createElement('span');
     autoBuffMeCfgBadge.textContent = 'Disabled';
@@ -1256,16 +1256,16 @@
         'font-family:monospace',
         'padding:1.5px 6px',
         'border-radius:999px',
-        'background:rgba(100,116,139,0.2)',
-        'color:#94a3b8',
-        'border:1px solid rgba(148,163,184,0.25)'
+        'background:rgba(140,130,145,0.2)',
+        'color:#a8a0ab',
+        'border:1px solid rgba(255,226,190,0.25)'
     ].join(';');
 
     autoBuffMeCfgRow.appendChild(autoBuffMeCfgLbl);
     autoBuffMeCfgRow.appendChild(autoBuffMeCfgBadge);
     configPanel.appendChild(autoBuffMeCfgRow);
 
-    const resetCfgBtn = makeActionBtn('Reset Defaults', '#334155');
+    const resetCfgBtn = makeActionBtn('Reset Defaults', '#3f3946');
     resetCfgBtn.style.width = '100%';
     resetCfgBtn.style.marginTop = '2px';
     resetCfgBtn.addEventListener('click', (e) => {
@@ -1286,7 +1286,7 @@
     });
     configPanel.appendChild(resetCfgBtn);
 
-    const saveCfgBtn = makeActionBtn('Save', '#0284c7');
+    const saveCfgBtn = makeActionBtn('Save', '#b45309');
     saveCfgBtn.style.width = '100%';
     saveCfgBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1319,8 +1319,8 @@
 
         bindingButtons.forEach((item) => {
             item.btn.textContent = formatKeyLabel(cfg[item.group][item.field]);
-            item.btn.style.background = 'rgba(15,23,42,0.85)';
-            item.btn.style.color = '#bae6fd';
+            item.btn.style.background = 'rgba(12,11,15,0.85)';
+            item.btn.style.color = '#ffdcae';
         });
     }
 
@@ -1333,8 +1333,8 @@
             refreshConfigLabels();
         }
         configPanel.style.display = settingsOpen ? 'flex' : 'none';
-        settingsBtn.style.background = settingsOpen ? '#0284c7' : 'rgba(14,165,233,0.2)';
-        settingsBtn.style.color = settingsOpen ? '#ffffff' : '#bae6fd';
+        settingsBtn.style.background = settingsOpen ? '#b45309' : 'rgba(255,152,56,0.2)';
+        settingsBtn.style.color = settingsOpen ? '#ffffff' : '#ffdcae';
     }
 
     settingsBtn.addEventListener('click', (e) => {
@@ -1367,43 +1367,45 @@
     }
 
     function setBadgeState(badge, active, textOverride = null) {
+        const row = badge.parentElement;
+        if (row) row.style.boxShadow = active ? 'inset 3px 0 0 #34d399' : 'none';
         badge.textContent = textOverride !== null ? textOverride : (active ? 'Running' : 'Disabled');
         if (active) {
             badge.style.color = '#34d399';
             badge.style.background = 'rgba(16,185,129,0.16)';
             badge.style.borderColor = 'rgba(52,211,153,0.36)';
         } else {
-            badge.style.color = '#94a3b8';
-            badge.style.background = 'rgba(100,116,139,0.2)';
-            badge.style.borderColor = 'rgba(148,163,184,0.25)';
+            badge.style.color = '#a8a0ab';
+            badge.style.background = 'rgba(140,130,145,0.2)';
+            badge.style.borderColor = 'rgba(255,226,190,0.25)';
         }
     }
 
     function syncEchoRowVisual(active) {
         if (active) {
-            echoRow.style.background = 'rgba(14,165,233,0.12)';
-            echoRow.style.borderColor = 'rgba(34,211,238,0.36)';
-            echoRow.style.boxShadow = 'inset 0 0 0 1px rgba(34,211,238,0.12)';
+            echoRow.style.background = 'rgba(255,152,56,0.12)';
+            echoRow.style.borderColor = 'rgba(255,190,100,0.36)';
+            echoRow.style.boxShadow = 'inset 0 0 0 1px rgba(255,190,100,0.12)';
             echoLabelText.style.color = '#f8fafc';
         } else {
-            echoRow.style.background = 'rgba(30,41,59,0.48)';
-            echoRow.style.borderColor = 'rgba(148,163,184,0.14)';
+            echoRow.style.background = 'rgba(64,58,70,0.48)';
+            echoRow.style.borderColor = 'rgba(255,226,190,0.14)';
             echoRow.style.boxShadow = 'none';
-            echoLabelText.style.color = '#e2e8f0';
+            echoLabelText.style.color = '#f1ebe4';
         }
     }
 
     function syncBuffMeRowVisual(active) {
         if (active) {
-            buffMeRow.style.background = 'rgba(14,165,233,0.12)';
-            buffMeRow.style.borderColor = 'rgba(56,189,248,0.36)';
-            buffMeRow.style.boxShadow = 'inset 0 0 0 1px rgba(56,189,248,0.12)';
+            buffMeRow.style.background = 'rgba(255,152,56,0.12)';
+            buffMeRow.style.borderColor = 'rgba(255,176,84,0.36)';
+            buffMeRow.style.boxShadow = 'inset 0 0 0 1px rgba(255,176,84,0.12)';
             buffMeLabelText.style.color = '#f8fafc';
         } else {
-            buffMeRow.style.background = 'rgba(30,41,59,0.48)';
-            buffMeRow.style.borderColor = 'rgba(148,163,184,0.14)';
+            buffMeRow.style.background = 'rgba(64,58,70,0.48)';
+            buffMeRow.style.borderColor = 'rgba(255,226,190,0.14)';
             buffMeRow.style.boxShadow = 'none';
-            buffMeLabelText.style.color = '#e2e8f0';
+            buffMeLabelText.style.color = '#f1ebe4';
         }
     }
 
@@ -1423,7 +1425,7 @@
     function updatePingUI() {
         if (relayMode === 'off') {
             pingLine.textContent = 'Ping: Off';
-            pingLine.style.color = '#94a3b8';
+            pingLine.style.color = '#a8a0ab';
         } else if (relayConnected && lastPingMs !== null) {
             pingLine.textContent = relayMode === 'sender'
                 ? `Ping: ${lastPingMs}ms`
@@ -1434,7 +1436,7 @@
             pingLine.style.color = '#fbbf24';
         } else {
             pingLine.textContent = 'Ping: Checking...';
-            pingLine.style.color = '#38bdf8';
+            pingLine.style.color = '#ffb054';
         }
     }
 
@@ -1465,9 +1467,9 @@
         } else if (relayMode === 'sender') {
             if (relayConnected || consecutivePollErrors < 2) {
                 setBadgeState(relayUi.badge, true, 'Sender');
-                relayUi.badge.style.color = '#38bdf8';
-                relayUi.badge.style.background = 'rgba(56,189,248,0.16)';
-                relayUi.badge.style.borderColor = 'rgba(56,189,248,0.38)';
+                relayUi.badge.style.color = '#ffb054';
+                relayUi.badge.style.background = 'rgba(255,176,84,0.16)';
+                relayUi.badge.style.borderColor = 'rgba(255,176,84,0.38)';
             } else {
                 setBadgeState(relayUi.badge, false, 'Offline');
                 relayUi.badge.style.color = '#fbbf24';
@@ -1487,9 +1489,9 @@
                 relayUi.badge.style.borderColor = 'rgba(251,191,36,0.38)';
             } else {
                 setBadgeState(relayUi.badge, true, 'Reconnecting');
-                relayUi.badge.style.color = '#38bdf8';
-                relayUi.badge.style.background = 'rgba(56,189,248,0.16)';
-                relayUi.badge.style.borderColor = 'rgba(56,189,248,0.38)';
+                relayUi.badge.style.color = '#ffb054';
+                relayUi.badge.style.background = 'rgba(255,176,84,0.16)';
+                relayUi.badge.style.borderColor = 'rgba(255,176,84,0.38)';
             }
         }
         syncHeaderDot();
@@ -1625,7 +1627,7 @@
                 triggeredForEvent = false;
                 updateEnemyUI(0);
                 pingLine.textContent = `Ping: ${elapsed}ms (reset)`;
-                pingLine.style.color = '#38bdf8';
+                pingLine.style.color = '#ffb054';
                 setRelayBadgeOverride('Reset OK', false);
             },
             () => {
@@ -2422,12 +2424,12 @@
         return { el, handle };
     }
 
-    const mapOverlay = createBoxOverlay('#22d3ee', 'rgba(34,211,238,0.12)');
-    const tradeOverlay = createBoxOverlay('#a78bfa', 'rgba(167,139,250,0.18)');
+    const mapOverlay = createBoxOverlay('#ffb054', 'rgba(255,190,100,0.12)');
+    const tradeOverlay = createBoxOverlay('#ff8f73', 'rgba(244,114,94,0.18)');
 
     function hideMapOverlay() {
         mapOverlay.el.style.display = 'none';
-        selectMapBtn.style.background = '#0284c7';
+        selectMapBtn.style.background = '#b45309';
         selectMapBtn.textContent = 'Map Box';
     }
 
@@ -2489,7 +2491,7 @@
                     const rect = targetRow.getBoundingClientRect();
                     if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
                         const insertBefore = e.clientY < rect.top + rect.height / 2;
-                        targetRow.style[insertBefore ? 'borderTopColor' : 'borderBottomColor'] = '#38bdf8';
+                        targetRow.style[insertBefore ? 'borderTopColor' : 'borderBottomColor'] = '#ffb054';
 
                         const nextOrder = featureOrder.filter((x) => x !== rowReorderDrag.id);
                         let targetPos = nextOrder.indexOf(targetId);
@@ -2566,7 +2568,7 @@
             saveBox(MINIMAP_STORAGE_KEY, minimapBox);
         } else {
             mapOverlay.el.style.display = 'block';
-            selectMapBtn.style.background = '#0d9488';
+            selectMapBtn.style.background = '#15803d';
             selectMapBtn.textContent = 'Done Map';
         }
     });
@@ -2574,7 +2576,7 @@
     selectTradeBtn.addEventListener('click', () => {
         const showing = tradeOverlay.el.style.display !== 'none';
         tradeOverlay.el.style.display = showing ? 'none' : 'block';
-        selectTradeBtn.style.background = showing ? '#4f46e5' : '#7c3aed';
+        selectTradeBtn.style.background = showing ? '#9f3a2c' : '#c2483a';
         selectTradeBtn.textContent = showing ? 'Trade Box' : 'Done Trade';
         if (showing) saveBox(CLICK_STORAGE_KEY, clickBox);
     });
@@ -2865,7 +2867,7 @@
     function drawCenteredPreview(sourceCanvas) {
         const pw = previewCanvas.width;
         const ph = previewCanvas.height;
-        previewCtx.fillStyle = '#050811';
+        previewCtx.fillStyle = '#0c0b0f';
         previewCtx.fillRect(0, 0, pw, ph);
 
         if (!sourceCanvas.width || !sourceCanvas.height) return;
