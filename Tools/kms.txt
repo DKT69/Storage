@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v4.9
+// @name         KuroMS Helper v5.0
 // @namespace    https://play.playkuro.com/
-// @version      4.9
+// @version      5.0
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -11,7 +11,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '4.9';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.0';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -119,6 +119,7 @@
             maPotCooldownMin: DEFAULT_MA_POT_COOLDOWN_MIN,
             timelapsCooldownMin: DEFAULT_ECHO_COOLDOWN_MIN,
             autoBuffMeEnabled: false,
+            theme: 'pixel',
             hotkeys: {
                 f1: makeKeySpec('F1', 'F1', 112, 0),
                 f2: makeKeySpec('F2', 'F2', 113, 0),
@@ -160,6 +161,7 @@
                 maPotCooldownMin: sanitizeCooldownMin(parsed.maPotCooldownMin, defs.maPotCooldownMin),
                 timelapsCooldownMin: sanitizeCooldownMin(parsed.timelapsCooldownMin, defs.timelapsCooldownMin),
                 autoBuffMeEnabled: Boolean(parsed.autoBuffMeEnabled),
+                theme: parsed.theme === 'cyber' ? 'cyber' : 'pixel',
                 hotkeys: { ...defs.hotkeys, ...(parsed.hotkeys || {}) },
                 actions: { ...defs.actions, ...(parsed.actions || {}) }
             };
@@ -655,6 +657,7 @@
             }
             listeningBinding = { group, field, btn };
             btn.textContent = 'Press...';
+            btn.dataset.listening = '1';
             btn.style.background = '#7a7300';
             btn.style.color = '#ffffff';
         });
@@ -668,6 +671,7 @@
     function addBindRow(parent, label, group, field) {
         const row = document.createElement('div');
         row.style.cssText = CFG_ROW_CSS;
+        row.className = 'km-row';
 
         const lbl = document.createElement('span');
         lbl.textContent = label;
@@ -684,6 +688,7 @@
         const row = document.createElement('div');
         row.style.cssText = CFG_ROW_CSS;
         row.style.padding = '3.5px 6px';
+        row.className = 'km-row';
 
         const lbl = document.createElement('span');
         lbl.textContent = label;
@@ -728,6 +733,7 @@
     const hkSectionLabel = document.createElement('div');
     hkSectionLabel.textContent = 'HOTKEYS';
     hkSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#FCEE09;letter-spacing:0.4px;margin-top:2px;';
+    hkSectionLabel.className = 'km-sec';
     configPanel.appendChild(hkSectionLabel);
 
     addBindRow(configPanel, 'Toggle Auto MT', 'hotkeys', 'f1');
@@ -741,6 +747,7 @@
     const actSectionLabel = document.createElement('div');
     actSectionLabel.textContent = 'ACTION KEYS & TIMINGS';
     actSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#00F0FF;letter-spacing:0.4px;margin-top:3px;';
+    actSectionLabel.className = 'km-sec';
     configPanel.appendChild(actSectionLabel);
 
     addBindRow(configPanel, 'Auto MT Hold', 'actions', 'mtKey');
@@ -749,6 +756,7 @@
     addBindRow(configPanel, 'Auto Skills Buff - 1 Key', 'actions', 'buffKey1');
     const buff2Row = document.createElement('div');
     buff2Row.style.cssText = CFG_ROW_CSS;
+    buff2Row.className = 'km-row';
 
     const buff2Left = document.createElement('label');
     buff2Left.style.cssText = 'cursor:pointer;display:flex;align-items:center;gap:5px;color:#f1ebe4;font-weight:600;margin:0;min-width:0';
@@ -783,6 +791,7 @@
 
     const buff3Row = document.createElement('div');
     buff3Row.style.cssText = CFG_ROW_CSS;
+    buff3Row.className = 'km-row';
 
     const buff3Left = document.createElement('label');
     buff3Left.style.cssText = 'cursor:pointer;display:flex;align-items:center;gap:5px;color:#f1ebe4;font-weight:600;margin:0;min-width:0';
@@ -890,6 +899,7 @@
     const cmdSectionLabel = document.createElement('div');
     cmdSectionLabel.textContent = 'AUTO COMMAND';
     cmdSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#FCEE09;letter-spacing:0.4px;margin-top:3px;';
+    cmdSectionLabel.className = 'km-sec';
     configPanel.appendChild(cmdSectionLabel);
 
     const autoBuffMeCfgRow = document.createElement('div');
@@ -908,6 +918,23 @@
     autoBuffMeCfgRow.appendChild(autoBuffMeCfgBadge);
     configPanel.appendChild(autoBuffMeCfgRow);
 
+    const themeSectionLabel = document.createElement('div');
+    themeSectionLabel.textContent = 'THEME';
+    themeSectionLabel.className = 'km-sec';
+    themeSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#00F0FF;letter-spacing:0.4px;margin-top:3px;';
+    const themeSelect = document.createElement('select');
+    themeSelect.style.cssText = 'width:100%;padding:4px 6px;background:#16161C;color:#FCEE09;border:1px solid rgba(252,238,9,0.35);border-radius:5px;font:bold 10px monospace;cursor:pointer';
+    themeSelect.add(new Option('Pixel Macro Pad', 'pixel'));
+    themeSelect.add(new Option('Cyberpunk 2077', 'cyber'));
+    themeSelect.addEventListener('change', () => {
+        cfg.theme = themeSelect.value;
+        saveConfig(cfg);
+        applyTheme();
+        themeSelect.blur();
+    });
+    configPanel.appendChild(themeSectionLabel);
+    configPanel.appendChild(themeSelect);
+
     const resetCfgBtn = makeActionBtn('Reset Defaults', '#3f3946');
     resetCfgBtn.style.width = '100%';
     resetCfgBtn.style.marginTop = '2px';
@@ -925,6 +952,7 @@
         timelapsCooldownRowObj.input.value = String(cfg.timelapsCooldownMin);
         syncBuff3Controls();
         syncAutoBuffMeVisibility();
+        applyTheme();
         refreshConfigLabels();
     });
     configPanel.appendChild(resetCfgBtn);
@@ -957,7 +985,7 @@
     advTitle.style.cssText = 'color:#FCEE09;font-weight:700;font-size:11.5px';
     const advBox = [...bodyWrap.children].find((el) => el.contains(advTitle));
     if (advBox) advBox.id = 'km-adv';
-    theme.textContent = `
+    const CYBER_CSS = `
 #km-hud{background:transparent!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 #km-head,#km-body{background:#0B0B0E!important;box-shadow:inset 4px 0 0 #FCEE09;border-radius:0!important}
 #km-head{border-bottom-color:rgba(252,238,9,.3)!important}
@@ -988,12 +1016,105 @@
 #km-adv{background:transparent!important;border:0!important;border-top:1px solid rgba(252,238,9,.3)!important;border-radius:0!important;box-shadow:none!important;text-transform:uppercase}
 #km-adv button{background:#FCEE09!important;color:#000!important;border-radius:0!important;border-color:#FCEE09!important}
 `;
+
+    const PIXEL_CSS = `
+#km-hud,#km-cfg{background:#DCD8E6!important;border:2px solid #181622!important;border-radius:0!important;box-shadow:inset -1px -1px 0 #ACA6BA,inset 1px 1px 0 #F7F5FA,3px 3px 0 #181622!important;backdrop-filter:none!important;color:#181622!important;image-rendering:pixelated}
+#km-hud{width:292px!important;padding:5px!important}
+#km-hud *{font-family:Silkscreen,monospace!important;letter-spacing:0!important;border-radius:0!important;transition:none!important}
+#km-adv div:has(>#km-enemy){background:transparent!important;border:0!important;padding:0 2px!important}
+#km-adv div:has(>#km-enemy)>span:first-child{color:#453F54!important}
+#km-head{background:transparent!important;border-bottom:2px solid #181622!important;padding:1px 1px 6px!important}
+#km-head.km-closed{border-bottom:0!important;padding-bottom:1px!important}
+#km-head>div:first-child,#km-head>div:first-child span{font-family:'Press Start 2P',monospace!important;font-size:8.5px!important;text-transform:uppercase}
+#km-head>div:first-child span:first-child{border:2px solid #181622;width:8px!important;height:8px!important;box-sizing:border-box}
+#km-head>div:first-child span:last-child{background:none!important;-webkit-text-fill-color:#181622!important}
+#km-hud button{background:#ECE9F4!important;color:#181622!important;border:2px solid #181622!important;box-shadow:inset -1px -1px 0 #B5AFC4,inset 1px 1px 0 #fff!important}
+#km-hud button:active{transform:translate(1px,1px)}
+#km-head button,#km-cfg>div:first-child button{width:24px!important;height:24px!important}
+#km-body{padding:6px 0 0!important}
+#km-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important;padding-bottom:3px}
+#km-grid>[data-km]{position:relative;height:68px;box-sizing:border-box;flex-direction:column!important;align-items:flex-start!important;justify-content:space-between!important;gap:0!important;padding:5px 8px 6px!important;background:#F8F7FC!important;border:2px solid #181622!important;box-shadow:inset -2px -2px 0 #C7C1D6,inset 2px 2px 0 #fff,0 3px 0 #181622!important;overflow:hidden}
+#km-grid>[data-km] *{color:#181622!important;font-size:9.5px!important;font-weight:700!important}
+#km-grid input{display:none}
+#km-grid [data-key]::before{content:attr(data-key);display:block;padding-left:13px;margin-bottom:11px;font-size:10px;line-height:11px}
+#km-hud [data-km]{text-transform:uppercase}
+#km-grid>[data-km]::before,#km-adv [data-km]::before{content:'';width:8px;height:8px;box-sizing:border-box;border:2px solid #181622;background:#9E98AD}
+#km-grid>[data-km]::before{position:absolute;left:7px;top:6px}
+#km-grid>[data-km] [data-km-badge]{color:#7C758C!important}
+#km-grid>[data-km="ready"]::before{background:#3B82F6}
+#km-grid>[data-km="ready"] [data-km-badge]{color:#15803D!important}
+#km-grid>[data-km="on"],#km-grid>[data-km="timer"],#km-adv [data-km="on"],#km-adv [data-km="timer"]{background:#232030!important;box-shadow:inset 2px 3px 0 #12101A,0 3px 0 #181622!important}
+#km-grid>[data-km="on"]::before,#km-grid>[data-km="timer"]::before,#km-adv [data-km="on"]::before,#km-adv [data-km="timer"]::before{background:#22C55E}
+#km-grid>[data-km="on"] *,#km-grid>[data-km="timer"] *,#km-adv [data-km="on"] *,#km-adv [data-km="timer"] *{color:#F8F7FC!important}
+#km-grid>[data-km="on"] [data-km-badge],#km-grid>[data-km="timer"] [data-km-badge],#km-adv [data-km="on"] [data-km-badge],#km-adv [data-km="timer"] [data-km-badge]{color:#4ADE80!important}
+#km-hud [data-km-badge]{background:transparent!important;border:0!important;padding:0!important}
+#km-adv{background:#ECE9F4!important;border:2px solid #181622!important;box-shadow:inset 1px 1px 0 #fff,inset -1px -1px 0 #B5AFC4!important;padding:5px!important;gap:6px!important}
+#km-adv>div:first-child{border-bottom:2px solid #181622;padding-bottom:4px!important}
+#km-adv>div:first-child span{font-family:'Press Start 2P',monospace!important;font-size:8px!important;color:#181622!important;-webkit-text-fill-color:#181622!important;text-transform:uppercase}
+#km-adv [data-km]{gap:6px;justify-content:flex-start!important;background:#F8F7FC!important;border:2px solid #181622!important;padding:5px 7px!important}
+#km-adv [data-km] *{color:#181622!important;font-size:10px!important;font-weight:700!important}
+#km-adv [data-km] [data-km-badge]{margin-left:auto;color:#7C758C!important}
+#km-adv [data-key]::before{content:attr(data-key);margin-right:7px}
+#km-adv canvas{width:100%!important;height:64px!important;object-fit:contain;background:#181622!important;border:2px solid #181622!important}
+#km-adv button{font-size:10px!important;font-weight:700!important;text-transform:uppercase}
+#km-hud button[data-on="1"]{background:#232030!important;color:#4ADE80!important}
+#km-enemy{background:#22C55E!important;border:2px solid #181622!important;color:#181622!important}
+#km-enemy[data-alert="1"]{background:#FB7185!important}
+#km-cfg{left:298px!important;top:-2px!important;width:298px!important;max-height:80vh!important;padding:6px!important;text-transform:uppercase}
+#km-cfg>*{flex-shrink:0}
+#km-cfg>div:first-child{border-bottom:2px solid #181622!important;padding-bottom:5px!important}
+#km-cfg>div:first-child span{font-family:'Press Start 2P',monospace!important;font-size:8.5px!important;color:#181622!important}
+#km-cfg>div:nth-child(2){color:#453F54!important}
+#km-cfg .km-sec{color:#15803D!important;font-size:9px!important;margin-top:4px!important}
+#km-cfg .km-row{margin-top:-5px;padding:5px 9px!important;background:#F8F7FC!important;border:solid #181622!important;border-width:0 2px 1px!important;border-bottom-color:#D5D0E2!important;border-radius:0!important}
+#km-cfg .km-row:nth-child(even){background:#F1EEF8!important}
+#km-cfg .km-row *{color:#181622!important;font-size:9.5px!important}
+#km-cfg .km-sec+.km-row{margin-top:0;border-top-width:2px!important}
+#km-cfg .km-row:not(:has(+.km-row)){border-bottom:2px solid #181622!important}
+#km-cfg .km-row button,#km-cfg .km-row input[inputmode]{width:auto!important;min-width:56px!important;background:#fff!important;border:2px solid #181622!important;box-shadow:0 2px 0 #181622!important;font-weight:700!important}
+#km-cfg .km-row input[inputmode]{width:56px!important}
+#km-cfg .km-row button[data-listening]{background:#232030!important;color:#4ADE80!important}
+#km-cfg input[type=checkbox]{accent-color:#22C55E!important}
+#km-cfg [data-km]{background:#232030!important;border:2px solid #181622!important;padding:6px 9px!important}
+#km-cfg [data-km] *{color:#fff!important;font-size:9.5px!important;font-weight:700!important}
+#km-cfg [data-km="off"] [data-km-badge]{color:#9E98AD!important}
+#km-cfg [data-km="on"] [data-km-badge]{color:#4ADE80!important}
+#km-cfg select{background:#F8F7FC!important;color:#181622!important;border:2px solid #181622!important;padding:6px 8px!important;font-size:9.5px!important;text-transform:uppercase}
+#km-cfg>button{font-size:10px!important;font-weight:700!important;text-transform:uppercase}
+#km-cfg>button:nth-last-child(2){background:#3A354D!important;color:#F8F7FC!important;box-shadow:inset -1px -1px 0 #232030,inset 1px 1px 0 #564F70!important}
+#km-cfg>button:last-child{background:#22C55E!important;box-shadow:inset -1px -1px 0 #15803D,inset 1px 1px 0 #86EFAC!important}
+`;
     hud.appendChild(theme);
     const font = document.createElement('link');
     font.rel = 'stylesheet';
-    font.href = 'https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&display=swap';
+    font.href = 'https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap';
     hud.appendChild(font);
     document.body.appendChild(hud);
+
+    featureContainer.id = 'km-grid';
+    configPanel.id = 'km-cfg';
+    enemyValue.id = 'km-enemy';
+
+    // Cyberpunk keeps the original config order; Pixel Macro Pad moves Auto Command to the top
+    // and the skills buff rows to the end of the action keys.
+    const cyberCfgOrder = [...configPanel.children];
+    function pixelCfgOrder() {
+        const list = [...cyberCfgOrder];
+        const cmd = list.splice(list.indexOf(cmdSectionLabel), 2);
+        list.splice(list.indexOf(hkSectionLabel), 0, ...cmd);
+        const first = list.indexOf(buff2Row) - 1; // the Buff 1 row
+        const buffs = list.splice(first, list.indexOf(delay2To3RowObj.row) - first + 1);
+        list.splice(list.indexOf(timelapsCooldownRowObj.row) + 1, 0, ...buffs);
+        return list;
+    }
+
+    function applyTheme() {
+        const pixel = cfg.theme !== 'cyber';
+        theme.textContent = pixel ? PIXEL_CSS : CYBER_CSS;
+        (pixel ? pixelCfgOrder() : cyberCfgOrder).forEach((el) => configPanel.appendChild(el));
+        themeSelect.value = pixel ? 'pixel' : 'cyber';
+    }
+    applyTheme();
 
     function refreshConfigLabels() {
         // [label element, text, hotkey] - the key is drawn in front of the text
@@ -1019,6 +1140,7 @@
             item.btn.textContent = formatKeyLabel(cfg[item.group][item.field]);
             item.btn.style.background = 'rgba(8,8,10,0.85)';
             item.btn.style.color = '#FCEE09';
+            delete item.btn.dataset.listening;
         });
     }
 
@@ -1112,6 +1234,7 @@
 
     function updateEnemyUI(enemyCount = 0) {
         enemyValue.textContent = String(enemyCount);
+        enemyValue.dataset.alert = enemyCount > 0 ? '1' : '0';
         if (enemyCount > 0) {
             enemyValue.style.color = '#fb7185';
             enemyValue.style.background = 'rgba(244,63,94,0.18)';
@@ -2153,6 +2276,7 @@
         mapOverlay.el.style.display = 'none';
         selectMapBtn.style.background = '#7a7300';
         selectMapBtn.textContent = 'Map Box';
+        delete selectMapBtn.dataset.on;
     }
 
     function syncBoxesUI() {
@@ -2211,8 +2335,12 @@
                     const targetId = featureOrder[i];
                     const targetRow = featureRowMap[targetId].row;
                     const rect = targetRow.getBoundingClientRect();
-                    if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
-                        const insertBefore = e.clientY < rect.top + rect.height / 2;
+                    const grid = cfg.theme !== 'cyber';
+                    const inColumn = !grid || (e.clientX >= rect.left && e.clientX <= rect.right);
+                    if (inColumn && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                        const insertBefore = grid
+                            ? e.clientX < rect.left + rect.width / 2
+                            : e.clientY < rect.top + rect.height / 2;
                         targetRow.style[insertBefore ? 'borderTopColor' : 'borderBottomColor'] = '#FCEE09';
 
                         const nextOrder = featureOrder.filter((x) => x !== rowReorderDrag.id);
@@ -2292,6 +2420,7 @@
             mapOverlay.el.style.display = 'block';
             selectMapBtn.style.background = '#15803d';
             selectMapBtn.textContent = 'Done Map';
+            selectMapBtn.dataset.on = '1';
         }
     });
 
@@ -2300,6 +2429,7 @@
         tradeOverlay.el.style.display = showing ? 'none' : 'block';
         selectTradeBtn.style.background = showing ? '#006d75' : '#c2483a';
         selectTradeBtn.textContent = showing ? 'Trade Box' : 'Done Trade';
+        selectTradeBtn.dataset.on = showing ? '0' : '1';
         if (showing) saveBox(CLICK_STORAGE_KEY, clickBox);
     });
 
