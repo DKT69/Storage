@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMarket Helper v3.9
+// @name         KuroMarket Helper v4.0
 // @namespace    http://tampermonkey.net/
-// @version      3.9
-// @description  KuroMarket Helper v3.9: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
+// @version      4.0
+// @description  KuroMarket Helper v4.0: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -23,6 +23,8 @@
   if (!isMarketPage()) return;
 
   const STORAGE_KEY = 'tm_kfm_latest_search_v1';
+  const HISTORY_KEY = 'tm_kfm_search_history_v1';
+  const HISTORY_MAX = 5;
   const AUTO_REFRESH_MS = 60 * 1000;
   const PP_LOGO_URL = 'https://playkuro.com/game-assets/item/5676e1f9a8d7/4310000.png';
   const SEARCH_PLACEHOLDER = 'Item name or ID, e.g. Zakum Helmet';
@@ -650,6 +652,7 @@
       matchesList.style.borderColor = UI.border;
     }
 
+    renderSearchHistory();
     renderMatchesList(getFilterCriteria());
     evaluateMatchesAndCounter();
     renderAllRows();
@@ -749,6 +752,7 @@
       panelInput.value = queryText;
     }
     saveCurrentSearch();
+    addSearchHistory(queryText);
     updateListTitleLabel();
 
     resetListScroll();
@@ -776,6 +780,45 @@
     if (autoRefreshEnabled) {
       restartAutoRefreshCycle();
     }
+  }
+
+  function getSearchHistory() {
+    try {
+      const list = JSON.parse(localStorage.getItem(HISTORY_KEY));
+      return Array.isArray(list) ? list.slice(0, HISTORY_MAX) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function addSearchHistory(query) {
+    const q = String(query || '').trim();
+    if (!q) return;
+    const rest = getSearchHistory().filter(
+      (item) => String(item).toLowerCase() !== q.toLowerCase()
+    );
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify([q, ...rest].slice(0, HISTORY_MAX)));
+    } catch (_) {}
+    renderSearchHistory();
+  }
+
+  function renderSearchHistory() {
+    const box = document.getElementById('tm-history-box');
+    if (!box) return;
+    const list = getSearchHistory();
+    box.innerHTML = '';
+    box.style.display = list.length ? 'flex' : 'none';
+
+    list.forEach((q) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = q;
+      btn.title = q;
+      btn.style.cssText = `max-width:100%;padding:4px 8px;background:${UI.surfaceBg};color:${UI.text};border:1px solid ${UI.border};border-radius:999px;cursor:pointer;font-size:10.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`;
+      btn.addEventListener('click', () => runSearchWithQuery(q));
+      box.appendChild(btn);
+    });
   }
 
   function loadSavedSearch() {
@@ -1695,6 +1738,7 @@
     }
 
     saveCurrentSearch();
+    if (!fromAutoTimer && panelSearch) addSearchHistory(panelSearch.value);
     updateListTitleLabel();
     if (!fromAutoTimer) resetListScroll();
     matchCursor = -1;
@@ -1952,7 +1996,7 @@
 
     panel.innerHTML = `
       <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;color:${UI.headerText};">
-        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v3.9</span>
+        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v4.0</span>
         <div style="display:flex;align-items:center;gap:4px;">
           <button id="tm-mode-btn" type="button" title="Switch to Black background" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">☾</button>
           <button id="tm-theme-btn" type="button" title="Switch accent color" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${PALETTES[currentThemeName].icon}</button>
@@ -1998,6 +2042,8 @@
             Reset
           </button>
         </div>
+
+        <div id="tm-history-box" style="display:none;flex-wrap:wrap;gap:5px;"></div>
 
         <label id="tm-auto-refresh-label" style="display:flex;align-items:center;justify-content:space-between;padding:6px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:8px;cursor:pointer;font-size:11px;color:${UI.subtle};">
           <span style="display:flex;align-items:center;gap:6px;font-weight:600;">
