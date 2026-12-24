@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMarket Helper v5.0
+// @name         KuroMarket Helper v5.1
 // @namespace    http://tampermonkey.net/
-// @version      5.0
-// @description  KuroMarket Helper v5.0: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
+// @version      5.1
+// @description  KuroMarket Helper v5.1: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -648,6 +648,8 @@
     }
     if (totalLabel) totalLabel.style.color = UI.sky;
     if (totalVal) totalVal.style.color = UI.emerald;
+    const matchStep = document.getElementById('tm-match-step');
+    if (matchStep) matchStep.style.color = UI.sky;
 
     if (matchesSection) matchesSection.style.borderTopColor = UI.border;
     if (matchesHeader) matchesHeader.style.color = UI.muted;
@@ -1780,6 +1782,8 @@
   function updateMenuCounter() {
     const totalEl = document.getElementById('tm-match-total');
     const stepEl = document.getElementById('tm-match-step');
+    const boxEl = document.getElementById('tm-total-box');
+    if (boxEl) boxEl.style.display = matchedEntries.length ? 'flex' : 'none';
     if (totalEl) {
       totalEl.textContent = String(matchedEntries.length);
     }
@@ -2060,7 +2064,7 @@
 
     panel.innerHTML = `
       <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;color:${UI.headerText};">
-        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v5.0</span>
+        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v5.1</span>
         <div style="display:flex;align-items:center;gap:4px;">
           <button id="tm-mode-btn" type="button" title="Switch to Black background" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">☾</button>
           <button id="tm-theme-btn" type="button" title="Switch accent color" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${PALETTES[currentThemeName].icon}</button>
@@ -2135,9 +2139,9 @@
           </div>
         </div>
 
-        <div id="tm-total-box" style="padding:7px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:8px;display:flex;justify-content:space-between;align-items:center;box-shadow:${UI.topBtnShadow};">
+        <div id="tm-total-box" style="padding:7px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:8px;display:none;justify-content:space-between;align-items:center;box-shadow:${UI.topBtnShadow};">
           <span id="tm-total-label" style="font-weight:700;color:${UI.sky};">Total : <span id="tm-match-total" style="color:${UI.emerald};">0</span></span>
-          <span id="tm-match-step" style="font-size:11px;color:${UI.subtle};">0 / 0</span>
+          <span id="tm-match-step" style="font-size:11px;font-weight:700;color:${UI.sky};">0 / 0</span>
         </div>
 
         <div id="tm-matches-section" style="display:none;border-top:1px solid ${UI.border};padding-top:7px;">
