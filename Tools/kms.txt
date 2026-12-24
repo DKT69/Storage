@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v4.7
+// @name         KuroMS Helper v4.8
 // @namespace    https://play.playkuro.com/
-// @version      4.7
+// @version      4.8
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -390,7 +390,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v4.7';
+    titleLabel.textContent = 'KUROMS // 2077';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#FCEE09 100%)',
         '-webkit-background-clip:text',
@@ -404,7 +404,7 @@
     headerBtnsWrap.style.cssText = 'display:flex;align-items:center;gap:4px;';
 
     const settingsBtn = document.createElement('button');
-    settingsBtn.textContent = '⚙';
+    settingsBtn.textContent = 'CFG';
     settingsBtn.title = 'Key & Timing Configuration';
     settingsBtn.style.cssText = [
         'cursor:pointer',
@@ -1322,6 +1322,9 @@
     headerRow.id = 'km-head';
     bodyWrap.id = 'km-body';
     const theme = document.createElement('style');
+    advTitle.style.cssText = 'color:#FCEE09;font-weight:700;font-size:11.5px';
+    const advBox = [...bodyWrap.children].find((el) => el.contains(advTitle));
+    if (advBox) advBox.id = 'km-adv';
     theme.textContent = `
 #km-hud{background:transparent!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 #km-head,#km-body{background:#0B0B0E!important;box-shadow:inset 4px 0 0 #FCEE09;border-radius:0!important}
@@ -1338,18 +1341,41 @@
 #km-hud [data-km="on"]{background:#FCEE09!important;border-color:#FCEE09!important}
 #km-hud [data-km="timer"]{background:#00F0FF!important;border-color:#00F0FF!important}
 #km-hud [data-km="on"] *,#km-hud [data-km="timer"] *{color:#000!important;-webkit-text-fill-color:#000}
-#km-hud [data-km] input{color:initial!important}
+#km-hud [data-km] input{display:none}
+#km-head,#km-body,#km-head button,#km-body *{font-family:Rajdhani,'Arial Narrow',sans-serif!important}
+#km-head>div:first-child{font-family:Rajdhani,'Arial Narrow',sans-serif!important;font-size:13px!important;letter-spacing:1px!important}
+#km-head>div:first-child span:first-child{background:#00F0FF!important;box-shadow:none!important}
+#km-head>div:first-child span:last-child{background:none!important;-webkit-text-fill-color:#FCEE09!important;color:#FCEE09!important}
+#km-head button{width:auto!important;min-width:19px;padding:0 4px!important;font-weight:700!important;font-size:11px!important}
+#km-hud [data-km]{font-size:11.5px!important;font-weight:700!important;letter-spacing:0!important}
+#km-hud [data-km] *{font-weight:700!important;font-size:11.5px!important}
+#km-hud [data-km] [data-km-badge]{display:inline-flex!important;align-items:center;justify-content:flex-end;gap:5px;min-width:0!important;padding-left:0!important;padding-right:0!important;white-space:nowrap}
+#km-hud [data-km] [data-key]::before{content:attr(data-key);font-size:10px;line-height:13px;padding:0 3px}
+#km-hud [data-km="on"] [data-key]::before{background:#000;color:#FCEE09;-webkit-text-fill-color:#FCEE09}
+#km-hud [data-km="timer"] [data-key]::before{background:#000;color:#00F0FF;-webkit-text-fill-color:#00F0FF}
+#km-adv{background:transparent!important;border:0!important;border-top:1px solid rgba(252,238,9,.3)!important;border-radius:0!important;box-shadow:none!important;text-transform:uppercase}
+#km-adv button{background:#FCEE09!important;color:#000!important;border-radius:0!important;border-color:#FCEE09!important}
 `;
     hud.appendChild(theme);
+    const font = document.createElement('link');
+    font.rel = 'stylesheet';
+    font.href = 'https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&display=swap';
+    hud.appendChild(font);
     document.body.appendChild(hud);
 
     function refreshConfigLabels() {
-        autoMtUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f1)}) Auto MT`;
-        autoStUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f2)}) Auto ST`;
-        autoBuffUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f3)}) All Skills Buff`;
-        autoMaPotUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f4)}) Auto MA/ATK Pot`;
-        autoFishingUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f5)}) Auto Fishing`;
-        soloUi.left.textContent = `(${formatKeyLabel(cfg.hotkeys.f6)}) Solo Grind`;
+        autoMtUi.left.textContent = 'Auto MT';
+        autoMtUi.badge.dataset.key = formatKeyLabel(cfg.hotkeys.f1);
+        autoStUi.left.textContent = 'Auto ST';
+        autoStUi.badge.dataset.key = formatKeyLabel(cfg.hotkeys.f2);
+        autoBuffUi.left.textContent = 'All Skills Buff';
+        autoBuffUi.badge.dataset.key = formatKeyLabel(cfg.hotkeys.f3);
+        autoMaPotUi.left.textContent = 'Auto MA/ATK Pot';
+        autoMaPotUi.badge.dataset.key = formatKeyLabel(cfg.hotkeys.f4);
+        autoFishingUi.left.textContent = 'Auto Fishing';
+        autoFishingUi.badge.dataset.key = formatKeyLabel(cfg.hotkeys.f5);
+        soloUi.left.textContent = 'Solo Grind';
+        soloUi.badge.dataset.key = formatKeyLabel(cfg.hotkeys.f6);
 
         setBadgeState(autoBuffMeCfgBadge, Boolean(cfg.autoBuffMeEnabled), cfg.autoBuffMeEnabled ? 'Enabled' : 'Disabled');
 
@@ -1406,6 +1432,7 @@
         const row = badge.parentElement;
         if (row) row.style.boxShadow = active ? 'inset 3px 0 0 #34d399' : 'none';
         badge.textContent = textOverride !== null ? textOverride : (active ? 'Running' : 'Disabled');
+        if (badge.textContent === 'Disabled') badge.textContent = 'Off';
         badge.dataset.kmBadge = '1';
         if (row) row.dataset.km = active ? (/\d:\d\d/.test(badge.textContent) ? 'timer' : 'on') : (badge.textContent === 'Ready' ? 'ready' : 'off');
         if (active) {
@@ -3059,4 +3086,5 @@
         if (!el.dataset.kmBadge && (t === 'Disabled' || t === 'Ready')) setBadgeState(el, false, t);
     });
     applyRelayMode(relayMode);
+    refreshConfigLabels();
 })();
