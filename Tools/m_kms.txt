@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMarket Helper v4.1
+// @name         KuroMarket Helper v4.2
 // @namespace    http://tampermonkey.net/
-// @version      4.1
-// @description  KuroMarket Helper v4.1: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
+// @version      4.2
+// @description  KuroMarket Helper v4.2: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -803,6 +803,13 @@
     renderSearchHistory();
   }
 
+  function removeSearchHistory(query, filterText) {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(getSearchHistory().filter((item) => item !== query)));
+    } catch (_) {}
+    renderSearchHistory(filterText);
+  }
+
   function renderSearchHistory(filterText = '') {
     const box = document.getElementById('tm-history-box');
     if (!box) return;
@@ -816,24 +823,37 @@
     box.style.visibility = list.length ? 'visible' : 'hidden';
 
     list.forEach((q) => {
+      const line = document.createElement('div');
+      line.style.cssText = 'display:flex;align-items:center;padding-right:6px;';
       const row = document.createElement('button');
       row.type = 'button';
       row.title = q;
-      row.style.cssText = `display:flex;align-items:center;gap:9px;width:100%;padding:7px 10px;background:transparent;color:${UI.text};border:none;cursor:pointer;font-size:12px;text-align:left;`;
+      row.style.cssText = `flex:1;min-width:0;display:flex;align-items:center;gap:9px;padding:7px 10px;background:transparent;color:${UI.text};border:none;cursor:pointer;font-size:12px;text-align:left;`;
       row.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="${UI.subtle}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>`;
       const label = document.createElement('span');
       label.textContent = q;
       label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
       row.appendChild(label);
-      row.addEventListener('mouseenter', () => (row.style.background = UI.skySoft));
-      row.addEventListener('mouseleave', () => (row.style.background = 'transparent'));
+      line.addEventListener('mouseenter', () => (line.style.background = UI.skySoft));
+      line.addEventListener('mouseleave', () => (line.style.background = 'transparent'));
       // Keep focus in the input so the list does not close before the click lands.
-      row.addEventListener('mousedown', (e) => e.preventDefault());
+      line.addEventListener('mousedown', (e) => e.preventDefault());
       row.addEventListener('click', () => {
         showSearchHistory(false);
         runSearchWithQuery(q);
       });
-      box.appendChild(row);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.textContent = '✕';
+      removeBtn.title = 'Remove from history';
+      removeBtn.setAttribute('aria-label', `Remove ${q} from history`);
+      removeBtn.style.cssText = `flex-shrink:0;width:22px;height:22px;background:transparent;color:${UI.subtle};border:none;border-radius:6px;cursor:pointer;font-size:12px;`;
+      removeBtn.addEventListener('click', () => removeSearchHistory(q, filterText));
+
+      line.appendChild(row);
+      line.appendChild(removeBtn);
+      box.appendChild(line);
     });
   }
 
@@ -2019,7 +2039,7 @@
 
     panel.innerHTML = `
       <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;color:${UI.headerText};">
-        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v4.1</span>
+        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v4.2</span>
         <div style="display:flex;align-items:center;gap:4px;">
           <button id="tm-mode-btn" type="button" title="Switch to Black background" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">☾</button>
           <button id="tm-theme-btn" type="button" title="Switch accent color" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${PALETTES[currentThemeName].icon}</button>
