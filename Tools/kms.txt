@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v5.0
-// @namespace    https://play.playkuro.com/
-// @version      5.0
+// @name         KuroMS Helper
+// @nameKuroMS Helper
+// @version      5.1
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -11,7 +11,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.0';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.1';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -411,8 +411,8 @@
 
     const autoMtUi = makeToggleRow('Auto MT', 'Disabled');
     const autoStUi = makeToggleRow('Auto ST', 'Disabled');
-    const autoBuffUi = makeToggleRow('All Skills Buff', 'Ready');
-    const autoMaPotUi = makeToggleRow('Auto MA/ATK Pot', 'Disabled');
+    const autoBuffUi = makeToggleRow('Skills Buff', 'Ready');
+    const autoMaPotUi = makeToggleRow('MA/ATK Pot', 'Disabled');
     const autoFishingUi = makeToggleRow('Auto Fishing', 'Disabled');
 
     const echoRow = document.createElement('div');
@@ -426,7 +426,7 @@
     echoCheckbox.style.cssText = 'cursor:pointer;width:12px;height:12px;margin:0;flex-shrink:0;accent-color:#FCEE09';
 
     const echoLabelText = document.createElement('span');
-    echoLabelText.textContent = 'Auto Echo Buff';
+    echoLabelText.textContent = 'Echo Buff';
     echoLabelText.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 
     echoLeft.appendChild(echoCheckbox);
@@ -450,7 +450,7 @@
     buffMeCheckbox.style.cssText = 'cursor:pointer;width:12px;height:12px;margin:0;flex-shrink:0;accent-color:#FCEE09';
 
     const buffMeLabelText = document.createElement('span');
-    buffMeLabelText.textContent = 'Auto Buff Me';
+    buffMeLabelText.textContent = '@Buffme';
     buffMeLabelText.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 
     buffMeLeft.appendChild(buffMeCheckbox);
@@ -738,11 +738,11 @@
 
     addBindRow(configPanel, 'Toggle Auto MT', 'hotkeys', 'f1');
     addBindRow(configPanel, 'Toggle Auto ST', 'hotkeys', 'f2');
-    addBindRow(configPanel, 'Run All Skills Buff', 'hotkeys', 'f3');
-    const f4BindRow = addBindRow(configPanel, 'Toggle Auto MA/ATK Pot', 'hotkeys', 'f4');
+    addBindRow(configPanel, 'Run Skills Buff', 'hotkeys', 'f3');
+    const f4BindRow = addBindRow(configPanel, 'Toggle MA/ATK Pot', 'hotkeys', 'f4');
     addBindRow(configPanel, 'Toggle Fishing', 'hotkeys', 'f5');
     addBindRow(configPanel, 'Toggle Solo Grind', 'hotkeys', 'f6');
-    addBindRow(configPanel, 'Toggle Auto Echo Buff', 'hotkeys', 'f7');
+    addBindRow(configPanel, 'Toggle Echo Buff', 'hotkeys', 'f7');
 
     const actSectionLabel = document.createElement('div');
     actSectionLabel.textContent = 'ACTION KEYS & TIMINGS';
@@ -868,7 +868,7 @@
         saveConfig(cfg);
     });
 
-    addBindRow(configPanel, 'Auto MA/ATK Pot Key', 'actions', 'maPotKey');
+    addBindRow(configPanel, 'MA/ATK Pot Key', 'actions', 'maPotKey');
     const maPotCooldownRowObj = addNumberRow(
         configPanel,
         'MA/ATK Pot CD (Min)',
@@ -907,7 +907,7 @@
     autoBuffMeCfgRow.style.cursor = 'pointer';
 
     const autoBuffMeCfgLbl = document.createElement('span');
-    autoBuffMeCfgLbl.textContent = 'Auto Buff Me';
+    autoBuffMeCfgLbl.textContent = '@Buffme';
     autoBuffMeCfgLbl.style.cssText = 'color:#f1ebe4;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 
     const autoBuffMeCfgBadge = document.createElement('span');
@@ -1019,7 +1019,7 @@
 
     const PIXEL_CSS = `
 #km-hud,#km-cfg{background:#DCD8E6!important;border:2px solid #181622!important;border-radius:0!important;box-shadow:inset -1px -1px 0 #ACA6BA,inset 1px 1px 0 #F7F5FA,3px 3px 0 #181622!important;backdrop-filter:none!important;color:#181622!important;image-rendering:pixelated}
-#km-hud{width:292px!important;padding:5px!important}
+#km-hud{width:292px!important;padding:5px!important;transform:scale(0.8);transform-origin:top left}
 #km-hud *{font-family:Silkscreen,monospace!important;letter-spacing:0!important;border-radius:0!important;transition:none!important}
 #km-adv div:has(>#km-enemy){background:transparent!important;border:0!important;padding:0 2px!important}
 #km-adv div:has(>#km-enemy)>span:first-child{color:#453F54!important}
@@ -1060,7 +1060,7 @@
 #km-hud button[data-on="1"]{background:#232030!important;color:#4ADE80!important}
 #km-enemy{background:#22C55E!important;border:2px solid #181622!important;color:#181622!important}
 #km-enemy[data-alert="1"]{background:#FB7185!important}
-#km-cfg{left:298px!important;top:-2px!important;width:298px!important;max-height:80vh!important;padding:6px!important;text-transform:uppercase}
+#km-cfg{left:298px!important;top:-2px!important;width:298px!important;max-height:95vh!important;padding:6px!important;text-transform:uppercase}
 #km-cfg>*{flex-shrink:0}
 #km-cfg>div:first-child{border-bottom:2px solid #181622!important;padding-bottom:5px!important}
 #km-cfg>div:first-child span{font-family:'Press Start 2P',monospace!important;font-size:8.5px!important;color:#181622!important}
@@ -1121,19 +1121,19 @@
         const rows = [
             [autoMtUi.left, 'Auto MT', 'f1'],
             [autoStUi.left, 'Auto ST', 'f2'],
-            [autoBuffUi.left, 'All Skills Buff', 'f3'],
-            [autoMaPotUi.left, 'Auto MA/ATK Pot', 'f4'],
-            [buffMeLabelText, 'Auto Buff Me', 'f4'],
+            [autoBuffUi.left, 'Skills Buff', 'f3'],
+            [autoMaPotUi.left, 'MA/ATK Pot', 'f4'],
+            [buffMeLabelText, '@Buffme', 'f4'],
             [autoFishingUi.left, 'Auto Fishing', 'f5'],
             [soloUi.left, 'Solo Grind', 'f6'],
-            [echoLabelText, 'Auto Echo Buff', 'f7']
+            [echoLabelText, 'Echo Buff', 'f7']
         ];
         rows.forEach(([el, text, hk]) => {
             el.textContent = text;
             el.dataset.key = formatKeyLabel(cfg.hotkeys[hk]);
         });
 
-        f4BindRow.lbl.textContent = cfg.autoBuffMeEnabled ? 'Toggle Auto Buff Me' : 'Toggle Auto MA/ATK Pot';
+        f4BindRow.lbl.textContent = cfg.autoBuffMeEnabled ? 'Toggle @Buffme' : 'Toggle MA/ATK Pot';
         setBadgeState(autoBuffMeCfgBadge, Boolean(cfg.autoBuffMeEnabled), cfg.autoBuffMeEnabled ? 'Enabled' : 'Disabled');
 
         bindingButtons.forEach((item) => {
@@ -2360,8 +2360,8 @@
         }
 
         if (hudDrag) {
-            const maxX = Math.max(0, window.innerWidth - hud.offsetWidth);
-            const maxY = Math.max(0, window.innerHeight - hud.offsetHeight);
+            const maxX = Math.max(0, window.innerWidth - hud.getBoundingClientRect().width);
+            const maxY = Math.max(0, window.innerHeight - hud.getBoundingClientRect().height);
             const nx = Math.min(maxX, Math.max(0, e.clientX - hudDrag.offsetX));
             const ny = Math.min(maxY, Math.max(0, e.clientY - hudDrag.offsetY));
             hud.style.left = `${Math.round(nx)}px`;
