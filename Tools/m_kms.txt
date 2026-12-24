@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMarket Helper v3.5
+// @name         KuroMarket Helper v3.6
 // @namespace    http://tampermonkey.net/
-// @version      3.5
-// @description  KuroMarket Helper v3.5: fixes dark-theme search autofill/text/cancel-button bug, header theme switcher, aura UI, auto-hide empty match list
+// @version      3.6
+// @description  KuroMarket Helper v3.6: 4 clean light themes (Ocean, Emerald, Slate, Sunset) cycled by 1 header button, 15px CH/FM banner, search autofill fix
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -33,79 +33,165 @@
     'Superior Chaos Scroll 4',
   ];
 
+  const THEME_ORDER = ['ocean', 'emerald', 'slate', 'sunset'];
+
   const THEMES = {
-    light: {
+    ocean: {
+      label: 'Ocean Blue',
+      icon: '🌊',
       panelBg: 'rgba(255, 255, 255, 0.96)',
-      surfaceBg: 'rgba(248, 250, 252, 0.95)',
-      headerBg: 'linear-gradient(135deg, #f5f3ff 0%, #ede9fe 55%, #fae8ff 100%)',
+      surfaceBg: 'rgba(240, 249, 255, 0.95)',
+      headerBg: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 55%, #ecfeff 100%)',
       inputBg: '#ffffff',
-      autofillBg: '#f5f3ff',
-      border: 'rgba(124, 58, 237, 0.16)',
-      borderStrong: 'rgba(139, 92, 246, 0.34)',
-      accentGrad: 'linear-gradient(90deg, #6d28d9 0%, #8b5cf6 52%, #c026d3 100%)',
-      accentGlow: '0 6px 18px rgba(124, 58, 237, 0.28)',
+      autofillBg: '#f0f9ff',
+      border: 'rgba(14, 165, 233, 0.20)',
+      borderStrong: 'rgba(2, 132, 199, 0.38)',
+      accentGrad: 'linear-gradient(90deg, #0284c7 0%, #0ea5e9 52%, #06b6d4 100%)',
+      accentGlow: '0 6px 18px rgba(14, 165, 233, 0.30)',
+      accentColor: '#0ea5e9',
       panelAura:
-        '0 0 34px rgba(139, 92, 246, 0.18), 0 18px 42px rgba(15, 23, 42, 0.18)',
-      headerText: '#1e1b4b',
+        '0 0 34px rgba(14, 165, 233, 0.16), 0 18px 42px rgba(15, 23, 42, 0.16)',
+      headerText: '#0c4a6e',
       headerGlow: 'none',
-      sky: '#9333ea',
-      skySoft: 'rgba(168, 85, 247, 0.12)',
+      sky: '#0284c7',
+      skySoft: 'rgba(14, 165, 233, 0.14)',
       emerald: '#059669',
       emeraldSoft: 'rgba(16, 185, 129, 0.14)',
       emeraldText: '#065f46',
       amber: '#b45309',
       text: '#0f172a',
-      muted: '#5b21b6',
+      muted: '#0369a1',
       subtle: '#64748b',
       cardBg: 'rgba(255, 255, 255, 0.98)',
-      cardBorder: 'rgba(139, 92, 246, 0.34)',
-      cardShadow: '0 0 24px rgba(139, 92, 246, 0.16), 0 12px 28px rgba(15, 23, 42, 0.14)',
-      bannerGrad: 'linear-gradient(90deg, #6d28d9 0%, #8b5cf6 55%, #c026d3 100%)',
-      gemStat: '#7e22ce',
-      rowMatchBg: 'rgba(139, 92, 246, 0.06)',
+      cardBorder: 'rgba(2, 132, 199, 0.34)',
+      cardShadow: '0 0 24px rgba(14, 165, 233, 0.14), 0 12px 28px rgba(15, 23, 42, 0.14)',
+      bannerGrad: 'linear-gradient(90deg, #0284c7 0%, #0ea5e9 52%, #06b6d4 100%)',
+      gemStat: '#0369a1',
+      rowMatchBg: 'rgba(14, 165, 233, 0.06)',
       rowActiveBg: 'rgba(16, 185, 129, 0.14)',
-      badgeBg: 'rgba(139, 92, 246, 0.11)',
-      badgeText: '#5b21b6',
+      badgeBg: 'rgba(14, 165, 233, 0.12)',
+      badgeText: '#0369a1',
+      scrollThumb: 'rgba(2, 132, 199, 0.30)',
       topBtnShadow: 'inset 0 0 0 1px rgba(255,255,255,0.7), 0 2px 6px rgba(15,23,42,0.04)',
     },
-    dark: {
-      panelBg: 'rgba(9, 5, 16, 0.95)',
-      surfaceBg: 'rgba(22, 11, 38, 0.86)',
-      headerBg: 'linear-gradient(180deg, rgba(46, 16, 84, 0.95) 0%, rgba(18, 8, 32, 0.96) 100%)',
-      inputBg: '#120822',
-      autofillBg: '#1d0d36',
-      border: 'rgba(192, 132, 252, 0.22)',
-      borderStrong: 'rgba(217, 70, 239, 0.45)',
-      accentGrad: 'linear-gradient(90deg, #7c3aed 0%, #a855f7 52%, #d946ef 100%)',
-      accentGlow: '0 0 18px rgba(168, 85, 247, 0.55), 0 0 6px rgba(217, 70, 239, 0.4)',
+    emerald: {
+      label: 'Emerald',
+      icon: '🌿',
+      panelBg: 'rgba(255, 255, 255, 0.96)',
+      surfaceBg: 'rgba(236, 253, 245, 0.95)',
+      headerBg: 'linear-gradient(135deg, #ecfdf5 0%, #d1fae5 55%, #ccfbf1 100%)',
+      inputBg: '#ffffff',
+      autofillBg: '#ecfdf5',
+      border: 'rgba(16, 185, 129, 0.22)',
+      borderStrong: 'rgba(5, 150, 105, 0.38)',
+      accentGrad: 'linear-gradient(90deg, #059669 0%, #10b981 52%, #0d9488 100%)',
+      accentGlow: '0 6px 18px rgba(16, 185, 129, 0.28)',
+      accentColor: '#10b981',
       panelAura:
-        '0 0 36px rgba(147, 51, 234, 0.36), 0 0 14px rgba(217, 70, 239, 0.22), 0 18px 42px rgba(4, 2, 10, 0.85)',
-      headerText: '#faf5ff',
-      headerGlow: '0 0 12px rgba(217,70,239,0.5)',
-      sky: '#e879f9',
-      skySoft: 'rgba(217, 70, 239, 0.18)',
-      emerald: '#4ade80',
-      emeraldSoft: 'rgba(74, 222, 128, 0.16)',
-      emeraldText: '#bbf7d0',
-      amber: '#facc15',
-      text: '#faf5ff',
-      muted: '#c4b5fd',
-      subtle: '#94a3b8',
-      cardBg: 'rgba(10, 5, 18, 0.97)',
-      cardBorder: 'rgba(217, 70, 239, 0.52)',
-      cardShadow: '0 0 24px rgba(168,85,247,0.32),0 12px 28px rgba(4,2,10,0.75)',
-      bannerGrad: 'linear-gradient(90deg, #6d28d9 0%, #9333ea 52%, #c026d3 100%)',
-      gemStat: '#e879f9',
-      rowMatchBg: 'rgba(217, 70, 239, 0.07)',
-      rowActiveBg: 'rgba(74, 222, 128, 0.12)',
-      badgeBg: 'rgba(217, 70, 239, 0.18)',
-      badgeText: '#f5d0fe',
-      topBtnShadow: 'inset 0 0 12px rgba(168,85,247,0.12)',
+        '0 0 34px rgba(16, 185, 129, 0.16), 0 18px 42px rgba(15, 23, 42, 0.16)',
+      headerText: '#064e3b',
+      headerGlow: 'none',
+      sky: '#059669',
+      skySoft: 'rgba(16, 185, 129, 0.14)',
+      emerald: '#047857',
+      emeraldSoft: 'rgba(16, 185, 129, 0.16)',
+      emeraldText: '#064e3b',
+      amber: '#b45309',
+      text: '#0f172a',
+      muted: '#047857',
+      subtle: '#64748b',
+      cardBg: 'rgba(255, 255, 255, 0.98)',
+      cardBorder: 'rgba(5, 150, 105, 0.34)',
+      cardShadow: '0 0 24px rgba(16, 185, 129, 0.14), 0 12px 28px rgba(15, 23, 42, 0.14)',
+      bannerGrad: 'linear-gradient(90deg, #059669 0%, #10b981 52%, #0d9488 100%)',
+      gemStat: '#0f766e',
+      rowMatchBg: 'rgba(16, 185, 129, 0.06)',
+      rowActiveBg: 'rgba(13, 148, 136, 0.14)',
+      badgeBg: 'rgba(16, 185, 129, 0.12)',
+      badgeText: '#047857',
+      scrollThumb: 'rgba(5, 150, 105, 0.30)',
+      topBtnShadow: 'inset 0 0 0 1px rgba(255,255,255,0.7), 0 2px 6px rgba(15,23,42,0.04)',
+    },
+    slate: {
+      label: 'Midnight Slate',
+      icon: '🪨',
+      panelBg: 'rgba(255, 255, 255, 0.97)',
+      surfaceBg: 'rgba(248, 250, 252, 0.96)',
+      headerBg: 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 55%, #e2e8f0 100%)',
+      inputBg: '#ffffff',
+      autofillBg: '#f1f5f9',
+      border: 'rgba(15, 23, 42, 0.14)',
+      borderStrong: 'rgba(15, 23, 42, 0.28)',
+      accentGrad: 'linear-gradient(90deg, #0f172a 0%, #1e293b 55%, #334155 100%)',
+      accentGlow: '0 6px 18px rgba(15, 23, 42, 0.25)',
+      accentColor: '#334155',
+      panelAura:
+        '0 0 30px rgba(15, 23, 42, 0.10), 0 18px 42px rgba(15, 23, 42, 0.18)',
+      headerText: '#0f172a',
+      headerGlow: 'none',
+      sky: '#334155',
+      skySoft: 'rgba(15, 23, 42, 0.10)',
+      emerald: '#059669',
+      emeraldSoft: 'rgba(16, 185, 129, 0.14)',
+      emeraldText: '#065f46',
+      amber: '#b45309',
+      text: '#0f172a',
+      muted: '#334155',
+      subtle: '#64748b',
+      cardBg: 'rgba(255, 255, 255, 0.98)',
+      cardBorder: 'rgba(15, 23, 42, 0.26)',
+      cardShadow: '0 0 20px rgba(15, 23, 42, 0.08), 0 12px 28px rgba(15, 23, 42, 0.14)',
+      bannerGrad: 'linear-gradient(90deg, #0f172a 0%, #1e293b 55%, #334155 100%)',
+      gemStat: '#1e293b',
+      rowMatchBg: 'rgba(15, 23, 42, 0.04)',
+      rowActiveBg: 'rgba(16, 185, 129, 0.14)',
+      badgeBg: 'rgba(15, 23, 42, 0.08)',
+      badgeText: '#0f172a',
+      scrollThumb: 'rgba(51, 65, 85, 0.30)',
+      topBtnShadow: 'inset 0 0 0 1px rgba(255,255,255,0.7), 0 2px 6px rgba(15,23,42,0.04)',
+    },
+    sunset: {
+      label: 'Sunset Coral',
+      icon: '🌅',
+      panelBg: 'rgba(255, 255, 255, 0.96)',
+      surfaceBg: 'rgba(255, 247, 237, 0.95)',
+      headerBg: 'linear-gradient(135deg, #fff7ed 0%, #ffedd5 55%, #fef3c7 100%)',
+      inputBg: '#ffffff',
+      autofillBg: '#fff7ed',
+      border: 'rgba(249, 115, 22, 0.20)',
+      borderStrong: 'rgba(234, 88, 12, 0.38)',
+      accentGrad: 'linear-gradient(90deg, #ea580c 0%, #f97316 55%, #f59e0b 100%)',
+      accentGlow: '0 6px 18px rgba(249, 115, 22, 0.30)',
+      accentColor: '#f97316',
+      panelAura:
+        '0 0 34px rgba(249, 115, 22, 0.15), 0 18px 42px rgba(15, 23, 42, 0.16)',
+      headerText: '#7c2d12',
+      headerGlow: 'none',
+      sky: '#ea580c',
+      skySoft: 'rgba(249, 115, 22, 0.14)',
+      emerald: '#059669',
+      emeraldSoft: 'rgba(16, 185, 129, 0.14)',
+      emeraldText: '#065f46',
+      amber: '#b45309',
+      text: '#0f172a',
+      muted: '#c2410c',
+      subtle: '#64748b',
+      cardBg: 'rgba(255, 255, 255, 0.98)',
+      cardBorder: 'rgba(234, 88, 12, 0.34)',
+      cardShadow: '0 0 24px rgba(249, 115, 22, 0.13), 0 12px 28px rgba(15, 23, 42, 0.14)',
+      bannerGrad: 'linear-gradient(90deg, #ea580c 0%, #f97316 55%, #f59e0b 100%)',
+      gemStat: '#c2410c',
+      rowMatchBg: 'rgba(249, 115, 22, 0.06)',
+      rowActiveBg: 'rgba(16, 185, 129, 0.14)',
+      badgeBg: 'rgba(249, 115, 22, 0.12)',
+      badgeText: '#c2410c',
+      scrollThumb: 'rgba(234, 88, 12, 0.30)',
+      topBtnShadow: 'inset 0 0 0 1px rgba(255,255,255,0.7), 0 2px 6px rgba(15,23,42,0.04)',
     },
   };
 
-  let currentThemeName = 'light';
-  let UI = THEMES.light;
+  let currentThemeName = 'ocean';
+  let UI = THEMES.ocean;
 
   const SOCKET_ORDER = [1, 3, 5, 2, 4];
 
@@ -180,12 +266,17 @@
   const rowGemCacheMap = new WeakMap();
   let activeGemRow = null;
 
+  function getNextThemeName(name) {
+    const idx = THEME_ORDER.indexOf(name);
+    return THEME_ORDER[(idx + 1) % THEME_ORDER.length];
+  }
+
   function escapeHtml(str) {
     return String(str ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/&/g, '&')
+      .replace(/</g, '<')
+      .replace(/>/g, '>')
+      .replace(/"/g, '"');
   }
 
   function injectHelperStyles() {
@@ -195,10 +286,9 @@
       styleEl.id = 'tm-kfm-theme-style';
       document.head.appendChild(styleEl);
     }
-    const isLight = currentThemeName === 'light';
     styleEl.textContent = `
       #tm-kfm-filter-menu {
-        color-scheme: ${isLight ? 'light' : 'dark'};
+        color-scheme: light;
       }
       #tm-panel-search {
         color: ${UI.text} !important;
@@ -221,16 +311,16 @@
         height: 14px;
         cursor: pointer;
         opacity: 0.8;
-        background: ${isLight ? '#64748b' : '#e9d5ff'};
+        background: #64748b;
         -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='black' d='M4.2 3.1 8 6.9l3.8-3.8 1.1 1.1L9.1 8l3.8 3.8-1.1 1.1L8 9.1l-3.8 3.8-1.1-1.1L6.9 8 3.1 4.2z'/%3E%3C/svg%3E") center / contain no-repeat;
         mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='black' d='M4.2 3.1 8 6.9l3.8-3.8 1.1 1.1L9.1 8l3.8 3.8-1.1 1.1L8 9.1l-3.8 3.8-1.1-1.1L6.9 8 3.1 4.2z'/%3E%3C/svg%3E") center / contain no-repeat;
       }
       #tm-panel-search::placeholder {
-        color: ${isLight ? '#94a3b8' : '#a78bfa'};
+        color: #94a3b8;
         opacity: 1;
       }
       #tm-stat1-val::placeholder, #tm-stat2-val::placeholder {
-        color: ${isLight ? '#94a3b8' : '#7c69a8'};
+        color: #94a3b8;
       }
       #tm-matches-list::-webkit-scrollbar {
         width: 6px;
@@ -239,14 +329,14 @@
         background: transparent;
       }
       #tm-matches-list::-webkit-scrollbar-thumb {
-        background: ${isLight ? 'rgba(124,58,237,0.28)' : 'rgba(192,132,252,0.35)'};
+        background: ${UI.scrollThumb};
         border-radius: 999px;
       }
     `;
   }
 
   function applyTheme(themeName, shouldSave = true) {
-    currentThemeName = themeName === 'dark' ? 'dark' : 'light';
+    currentThemeName = THEMES[themeName] ? themeName : 'ocean';
     UI = THEMES[currentThemeName];
     injectHelperStyles();
 
@@ -256,11 +346,15 @@
     const themeBtn = document.getElementById('tm-theme-btn');
     const collapseBtn = document.getElementById('tm-collapse-btn');
     const searchWrap = document.getElementById('tm-search-box-wrap');
+    const searchIcon = searchWrap ? searchWrap.querySelector('i') : null;
     const panelSearch = document.getElementById('tm-panel-search');
     const searchBtn = document.getElementById('tm-search-again-btn');
     const clearBtn = document.getElementById('tm-clear-btn');
     const autoLabel = document.getElementById('tm-auto-refresh-label');
+    const autoChk = document.getElementById('tm-auto-refresh-chk');
+    const autoCountdown = document.getElementById('tm-auto-countdown');
     const topSearchBox = document.getElementById('tm-top-search-box');
+    const topSearchTitle = document.getElementById('tm-top-search-title');
     const totalBox = document.getElementById('tm-total-box');
     const totalLabel = document.getElementById('tm-total-label');
     const totalVal = document.getElementById('tm-match-total');
@@ -288,9 +382,9 @@
     }
 
     if (themeBtn) {
-      themeBtn.textContent = currentThemeName === 'light' ? '☾' : '☀';
-      themeBtn.title =
-        currentThemeName === 'light' ? 'Switch to Dark theme' : 'Switch to Light theme';
+      const nextTheme = THEMES[getNextThemeName(currentThemeName)];
+      themeBtn.textContent = UI.icon;
+      themeBtn.title = `Theme: ${UI.label} (click for ${nextTheme.label})`;
       themeBtn.style.background = UI.inputBg;
       themeBtn.style.color = UI.muted;
       themeBtn.style.borderColor = UI.borderStrong;
@@ -318,7 +412,7 @@
       searchWrap.style.background = UI.inputBg;
       searchWrap.style.borderColor = UI.borderStrong;
     }
-
+    if (searchIcon) searchIcon.style.color = UI.sky;
     if (panelSearch) {
       panelSearch.style.color = UI.text;
       panelSearch.style.caretColor = UI.sky;
@@ -340,14 +434,11 @@
       autoLabel.style.borderColor = UI.border;
       autoLabel.style.color = UI.subtle;
     }
+    if (autoChk) autoChk.style.accentColor = UI.accentColor;
+    if (autoCountdown) autoCountdown.style.color = UI.sky;
 
-    if (topSearchBox) {
-      topSearchBox.style.borderTopColor = UI.border;
-    }
-    const topSearchTitle = document.getElementById('tm-top-search-title');
-    if (topSearchTitle) {
-      topSearchTitle.style.color = UI.muted;
-    }
+    if (topSearchBox) topSearchBox.style.borderTopColor = UI.border;
+    if (topSearchTitle) topSearchTitle.style.color = UI.muted;
 
     panel?.querySelectorAll('.tm-top-search-btn').forEach((btn) => {
       btn.style.background = UI.surfaceBg;
@@ -562,7 +653,7 @@
   function restoreSavedSearch() {
     const saved = loadSavedSearch();
     if (!saved) {
-      applyTheme('light', false);
+      applyTheme('ocean', false);
       syncPanelSearchFromPage();
       updateListTitleLabel();
       return;
@@ -605,7 +696,7 @@
       applyCollapseState(saved.collapsed, false);
     }
 
-    applyTheme(saved.theme === 'dark' ? 'dark' : 'light', false);
+    applyTheme(THEMES[saved.theme] ? saved.theme : 'ocean', false);
 
     updateSortButtonUI();
     syncPanelSearchFromPage();
@@ -1456,7 +1547,7 @@
     return gemHtml;
   }
 
-function renderUnifiedCardForRow(row, itemCell, scrollData) {
+  function renderUnifiedCardForRow(row, itemCell, scrollData) {
     row.querySelectorAll('.tm-kfm-gems-card, .tm-kfm-cards-row').forEach((el) => el.remove());
     const existingCards = Array.from(row.querySelectorAll('.tm-kfm-card'));
 
@@ -1500,7 +1591,7 @@ function renderUnifiedCardForRow(row, itemCell, scrollData) {
     ].join('');
 
     const bannerHtml = `
-      <div style="background:${UI.bannerGrad};color:#ffffff;font-weight:800;font-size:22px;letter-spacing:0.7px;padding:9px 14px;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,0.35);">
+      <div style="background:${UI.bannerGrad};color:#ffffff;font-weight:800;font-size:15px;letter-spacing:0.7px;padding:9px 14px;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,0.35);">
         ${escapeHtml(bannerText)}
       </div>
     `;
@@ -1664,9 +1755,9 @@ function renderUnifiedCardForRow(row, itemCell, scrollData) {
 
     panel.innerHTML = `
       <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;color:${UI.headerText};">
-        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v3.5</span>
+        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v3.6</span>
         <div style="display:flex;align-items:center;gap:5px;">
-          <button id="tm-theme-btn" type="button" title="Switch to Dark theme" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">☾</button>
+          <button id="tm-theme-btn" type="button" title="Switch theme" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${UI.icon}</button>
           <button id="tm-collapse-btn" type="button" title="Collapse filter panel" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;">−</button>
         </div>
       </div>
@@ -1712,7 +1803,7 @@ function renderUnifiedCardForRow(row, itemCell, scrollData) {
 
         <label id="tm-auto-refresh-label" style="display:flex;align-items:center;justify-content:space-between;padding:6px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:8px;cursor:pointer;font-size:11px;color:${UI.subtle};">
           <span style="display:flex;align-items:center;gap:6px;font-weight:600;">
-            <input id="tm-auto-refresh-chk" type="checkbox" style="width:13px;height:13px;accent-color:#8b5cf6;cursor:pointer;" />
+            <input id="tm-auto-refresh-chk" type="checkbox" style="width:13px;height:13px;accent-color:${UI.accentColor};cursor:pointer;" />
             <span>Auto Search Again (1 Min)</span>
           </span>
           <span id="tm-auto-countdown" style="color:${UI.sky};font-weight:700;font-size:10.5px;"></span>
@@ -1766,7 +1857,7 @@ function renderUnifiedCardForRow(row, itemCell, scrollData) {
 
     themeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      applyTheme(currentThemeName === 'light' ? 'dark' : 'light', true);
+      applyTheme(getNextThemeName(currentThemeName), true);
     });
 
     collapseBtn.addEventListener('click', (e) => {
