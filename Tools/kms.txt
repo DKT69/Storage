@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v4.4
+// @name         KuroMS Helper v4.5
 // @namespace    https://play.playkuro.com/
-// @version      4.4
+// @version      4.5
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -390,7 +390,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v4.4';
+    titleLabel.textContent = 'KuroMS Helper v4.5';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#ffdcae 100%)',
         '-webkit-background-clip:text',
@@ -3024,6 +3024,14 @@
             toggleSoloBotF6();
         }
     }, true);
+
+    // Stop all key macros when the game page is hidden: minimised, another tab,
+    // or (in browsers that report it) fully covered by another window. No auto-resume.
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) return;
+        disableCombatAndEchoForFishing(); // MT, ST, skill buff, pot, echo, Buff Me
+        stopAutoFishing();
+    });
 
     applyRelayMode(relayMode);
 })();
