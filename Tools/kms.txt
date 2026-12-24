@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v3.7
+// @name         KuroMS Helper v3.8
 // @namespace    https://play.playkuro.com/
-// @version      3.7
+// @version      3.8
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -384,7 +384,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v3.7';
+    titleLabel.textContent = 'KuroMS Helper v3.8';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -631,6 +631,7 @@
     renderFeatureRows();
 
     let rowReorderDrag = null;
+    let suppressRowClick = false;
 
     function clearRowDropHighlights() {
         Object.values(featureRowMap).forEach((item) => {
@@ -656,7 +657,7 @@
         rowEl.addEventListener('click', (e) => {
             e.stopPropagation();
             if (ignoreTargetFn && ignoreTargetFn(e.target)) return;
-            if (rowReorderDrag && rowReorderDrag.moved) {
+            if (suppressRowClick) {
                 return;
             }
             onClickToggle();
@@ -1738,23 +1739,23 @@
         e.preventDefault();
     });
 
-    function getKeyTargets() {
-        const targets = [window, document, document.body];
-        if (document.activeElement && !targets.includes(document.activeElement)) {
-            targets.unshift(document.activeElement);
+    // One target only: the event bubbles up to document and window by itself.
+    function getKeyTarget() {
+        const active = document.activeElement;
+        if (active && active !== document.body && !hud.contains(active)) {
+            return active;
         }
-        document.querySelectorAll('canvas').forEach((c) => targets.push(c));
-        document.querySelectorAll('iframe').forEach((frame) => {
-            try {
-                if (frame.contentWindow) targets.push(frame.contentWindow);
-                if (frame.contentDocument && frame.contentDocument.body) {
-                    targets.push(frame.contentDocument.body);
-                }
-            } catch {
-                // cross-origin iframe ignored
+        let best = null;
+        let bestArea = 0;
+        document.querySelectorAll('canvas').forEach((c) => {
+            if (hud.contains(c)) return;
+            const area = c.clientWidth * c.clientHeight;
+            if (area > bestArea) {
+                best = c;
+                bestArea = area;
             }
         });
-        return targets;
+        return best || document.body;
     }
 
     function dispatchKeySpec(type, spec, repeat = false) {
@@ -1773,16 +1774,13 @@
             bubbles: true,
             cancelable: true,
             composed: true,
-            view: window
         };
 
-        getKeyTargets().forEach((target) => {
-            try {
-                target.dispatchEvent(new KeyboardEvent(type, keyOpts));
-            } catch {
-                // ignore
-            }
-        });
+        try {
+            getKeyTarget().dispatchEvent(new KeyboardEvent(type, keyOpts));
+        } catch (err) {
+            console.error('[KuroMS Helper] Key dispatch failed:', err);
+        }
     }
 
     function dispatchSingleSpec(spec) {
@@ -2555,11 +2553,11 @@
             if (rowReorderDrag.moved) {
                 saveFeatureOrder(featureOrder);
             }
-            const dragRef = rowReorderDrag;
-            rowReorderDrag = null;
-            if (dragRef.moved) {
-                setTimeout(() => {}, 0);
+            if (rowReorderDrag.moved) {
+                suppressRowClick = true;
+                setTimeout(() => { suppressRowClick = false; }, 0);
             }
+            rowReorderDrag = null;
         }
 
         hudDrag = null;
@@ -2613,7 +2611,6 @@
         const opts = {
             bubbles: true,
             cancelable: true,
-            view: window,
             clientX: cx,
             clientY: cy,
             button: 0,
@@ -2625,10 +2622,6 @@
         el.dispatchEvent(new PointerEvent('pointerup', { ...opts, buttons: 0 }));
         el.dispatchEvent(new MouseEvent('mouseup', { ...opts, buttons: 0 }));
         el.dispatchEvent(new MouseEvent('click', { ...opts, buttons: 0 }));
-
-        if (typeof el.click === 'function') {
-            el.click();
-        }
     }
 
     function disableCombatAndEchoForFishing() {
@@ -2825,6 +2818,7 @@
                 video: { frameRate: 15 },
                 audio: false
             });
+            stream.getVideoTracks()[0].addEventListener('ended', stopCapture);
             video = document.createElement('video');
             video.srcObject = stream;
             video.muted = true;
@@ -2928,6 +2922,8 @@
     }
 
     window.addEventListener('keydown', (e) => {
+        if (!e.isTrusted || e.repeat) return;
+
         if (listeningBinding) {
             e.preventDefault();
             e.stopPropagation();
