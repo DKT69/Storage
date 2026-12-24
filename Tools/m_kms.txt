@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMarket Helper v4.3
+// @name         KuroMarket Helper v4.4
 // @namespace    http://tampermonkey.net/
-// @version      4.3
-// @description  KuroMarket Helper v4.3: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
+// @version      4.4
+// @description  KuroMarket Helper v4.4: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -25,6 +25,9 @@
   const STORAGE_KEY = 'tm_kfm_latest_search_v1';
   const HISTORY_KEY = 'tm_kfm_search_history_v1';
   const HISTORY_MAX = 5;
+  // Options: relevance, price_asc, price_desc, quantity_desc, store_name
+  const DEFAULT_SITE_SORT = 'price_asc';
+  let defaultSortApplied = false;
   const AUTO_REFRESH_MS = 60 * 1000;
   const PP_LOGO_URL = 'https://playkuro.com/game-assets/item/5676e1f9a8d7/4310000.png';
   const SEARCH_PLACEHOLDER = 'Item name or ID, e.g. Zakum Helmet';
@@ -2040,7 +2043,7 @@
 
     panel.innerHTML = `
       <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;color:${UI.headerText};">
-        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v4.3</span>
+        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v4.4</span>
         <div style="display:flex;align-items:center;gap:4px;">
           <button id="tm-mode-btn" type="button" title="Switch to Black background" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">☾</button>
           <button id="tm-theme-btn" type="button" title="Switch accent color" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${PALETTES[currentThemeName].icon}</button>
@@ -2273,12 +2276,26 @@
     });
   }
 
+  // Runs once per page load, so a later manual choice is left alone.
+  function applyDefaultSort() {
+    if (defaultSortApplied) return;
+    const select = Array.from(document.querySelectorAll('.kfm-filters select.k-select')).find((el) =>
+      Array.from(el.options).some((o) => o.value === DEFAULT_SITE_SORT)
+    );
+    if (!select) return;
+    defaultSortApplied = true;
+    if (select.value === DEFAULT_SITE_SORT) return;
+    Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set.call(select, DEFAULT_SITE_SORT);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
   function schedule() {
     if (!isMarketPage()) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
       createFilterMenu();
       renderAllRows();
+      applyDefaultSort();
     }, 150);
   }
 
