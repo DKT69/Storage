@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v4.8
+// @name         KuroMS Helper v4.9
 // @namespace    https://play.playkuro.com/
-// @version      4.8
+// @version      4.9
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -10,6 +10,8 @@
 
 (function () {
     'use strict';
+
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '4.9';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -123,7 +125,8 @@
                 f3: makeKeySpec('F3', 'F3', 114, 0),
                 f4: makeKeySpec('F4', 'F4', 115, 0),
                 f5: makeKeySpec('F5', 'F5', 116, 0),
-                f6: makeKeySpec('F6', 'F6', 117, 0)
+                f6: makeKeySpec('F6', 'F6', 117, 0),
+                f7: makeKeySpec('F7', 'F7', 118, 0)
             },
             actions: {
                 mtKey: makeKeySpec('x', 'KeyX', 88, 120),
@@ -331,57 +334,14 @@
     let timerId = null;
 
     function styleCollapseBtn(btn) {
-        btn.style.cssText = [
-            'cursor:pointer',
-            'width:19px',
-            'height:17px',
-            'border-radius:5px',
-            'border:1px solid rgba(252,238,9,0.42)',
-            'background:rgba(252,238,9,0.2)',
-            'color:#FCEE09',
-            'font:bold 11px/1 monospace',
-            'padding:0',
-            'transition:background 0.15s ease,border-color 0.15s ease,color 0.15s ease'
-        ].join(';');
+        btn.style.cssText = 'cursor:pointer;width:19px;height:17px;border-radius:5px;border:1px solid rgba(252,238,9,0.42);background:rgba(252,238,9,0.2);color:#FCEE09;font:bold 11px/1 monospace;padding:0;transition:background 0.15s ease,border-color 0.15s ease,color 0.15s ease';
     }
 
     const hud = document.createElement('div');
-    hud.style.cssText = [
-        'position:fixed',
-        'top:160px',
-        'left:220px',
-        'width:205px',
-        'z-index:2147483647',
-        'background:linear-gradient(180deg,rgba(11,11,14,0.92) 0%,rgba(11,11,14,0.95) 100%)',
-        'backdrop-filter:blur(12px)',
-        '-webkit-backdrop-filter:blur(12px)',
-        'color:#f3eee8',
-        'border:1px solid rgba(252,238,9,0.22)',
-        'border-radius:10px',
-        'padding:0',
-        'overflow:visible',
-        'font:10.5px/1.2 Inter,system-ui,-apple-system,sans-serif',
-        'display:flex',
-        'flex-direction:column',
-        'gap:0',
-        'box-sizing:border-box',
-        'box-shadow:0 10px 28px rgba(2,6,23,0.68),inset 0 1px 0 rgba(255,255,255,0.06)',
-        'cursor:move',
-        'user-select:none'
-    ].join(';');
+    hud.style.cssText = 'position:fixed;top:160px;left:220px;width:205px;z-index:2147483647;background:linear-gradient(180deg,rgba(11,11,14,0.92) 0%,rgba(11,11,14,0.95) 100%);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#f3eee8;border:1px solid rgba(252,238,9,0.22);border-radius:10px;padding:0;overflow:visible;font:10.5px/1.2 Inter,system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;gap:0;box-sizing:border-box;box-shadow:0 10px 28px rgba(2,6,23,0.68),inset 0 1px 0 rgba(255,255,255,0.06);cursor:move;user-select:none';
 
     const headerRow = document.createElement('div');
-    headerRow.style.cssText = [
-        'width:100%',
-        'display:flex',
-        'align-items:center',
-        'justify-content:space-between',
-        'background:linear-gradient(90deg,rgba(252,238,9,0.22) 0%,rgba(0,240,255,0.22) 100%)',
-        'border-bottom:1px solid rgba(252,238,9,0.18)',
-        'border-radius:10px 10px 0 0',
-        'padding:6px 8px',
-        'box-sizing:border-box'
-    ].join(';');
+    headerRow.style.cssText = 'width:100%;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(90deg,rgba(252,238,9,0.22) 0%,rgba(0,240,255,0.22) 100%);border-bottom:1px solid rgba(252,238,9,0.18);border-radius:10px 10px 0 0;padding:6px 8px;box-sizing:border-box';
 
     const titleWrap = document.createElement('div');
     titleWrap.style.cssText = 'display:flex;align-items:center;gap:6px;font-weight:700;font-size:11px;letter-spacing:0.2px;';
@@ -390,12 +350,8 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KUROMS // 2077';
-    titleLabel.style.cssText = [
-        'background:linear-gradient(90deg,#f8fafc 0%,#FCEE09 100%)',
-        '-webkit-background-clip:text',
-        '-webkit-text-fill-color:transparent'
-    ].join(';');
+    titleLabel.textContent = `KuroHelper v${SCRIPT_VERSION}`;
+    titleLabel.style.cssText = 'background:linear-gradient(90deg,#f8fafc 0%,#FCEE09 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent';
 
     titleWrap.appendChild(dot);
     titleWrap.appendChild(titleLabel);
@@ -404,19 +360,9 @@
     headerBtnsWrap.style.cssText = 'display:flex;align-items:center;gap:4px;';
 
     const settingsBtn = document.createElement('button');
-    settingsBtn.textContent = 'CFG';
+    settingsBtn.innerHTML = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" style="display:block;margin:auto"><circle cx="12" cy="12" r="6"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5M4.2 4.2l3.5 3.5M16.3 16.3l3.5 3.5M19.8 4.2l-3.5 3.5M7.7 16.3l-3.5 3.5"/></svg>';
     settingsBtn.title = 'Key & Timing Configuration';
-    settingsBtn.style.cssText = [
-        'cursor:pointer',
-        'width:19px',
-        'height:17px',
-        'border-radius:5px',
-        'border:1px solid rgba(252,238,9,0.35)',
-        'background:rgba(252,238,9,0.2)',
-        'color:#FCEE09',
-        'font:bold 11px/1 monospace',
-        'padding:0'
-    ].join(';');
+    settingsBtn.style.cssText = 'cursor:pointer;width:19px;height:17px;border-radius:5px;border:1px solid rgba(252,238,9,0.35);background:rgba(252,238,9,0.2);color:#FCEE09;font:bold 11px/1 monospace;padding:0';
 
     const collapseBtn = document.createElement('button');
     collapseBtn.textContent = '+';
@@ -446,17 +392,7 @@
 
     function makeToggleRow(labelText, initialBadge = 'Disabled') {
         const row = document.createElement('div');
-        row.style.cssText = [
-            'cursor:pointer',
-            'display:flex',
-            'align-items:center',
-            'justify-content:space-between',
-            'background:rgba(22,22,28,0.48)',
-            'border:1px solid rgba(252,238,9,0.14)',
-            'border-radius:7px',
-            'padding:4px 7px',
-            'transition:background 0.15s ease,border-color 0.15s ease'
-        ].join(';');
+        row.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;background:rgba(22,22,28,0.48);border:1px solid rgba(252,238,9,0.14);border-radius:7px;padding:4px 7px;transition:background 0.15s ease,border-color 0.15s ease';
 
         const left = document.createElement('span');
         left.textContent = labelText;
@@ -464,64 +400,28 @@
 
         const badge = document.createElement('span');
         badge.textContent = initialBadge;
-        badge.style.cssText = [
-            'font-size:9.5px',
-            'font-weight:700',
-            'font-family:monospace',
-            'padding:1.5px 6px',
-            'border-radius:999px',
-            'background:rgba(140,130,145,0.2)',
-            'color:#a8a0ab',
-            'border:1px solid rgba(252,238,9,0.25)'
-        ].join(';');
+        badge.style.cssText = 'font-size:9.5px;font-weight:700;font-family:monospace;padding:1.5px 6px;border-radius:999px;background:rgba(140,130,145,0.2);color:#a8a0ab;border:1px solid rgba(252,238,9,0.25)';
 
         row.appendChild(left);
         row.appendChild(badge);
         return { row, left, badge };
     }
 
-    const autoMtUi = makeToggleRow('(F1) Auto MT', 'Disabled');
-    const autoStUi = makeToggleRow('(F2) Auto ST', 'Disabled');
-    const autoBuffUi = makeToggleRow('(F3) All Skills Buff', 'Ready');
-    const autoMaPotUi = makeToggleRow('(F4) Auto MA/ATK Pot', 'Disabled');
-    const autoFishingUi = makeToggleRow('(F5) Auto Fishing', 'Disabled');
+    const autoMtUi = makeToggleRow('Auto MT', 'Disabled');
+    const autoStUi = makeToggleRow('Auto ST', 'Disabled');
+    const autoBuffUi = makeToggleRow('All Skills Buff', 'Ready');
+    const autoMaPotUi = makeToggleRow('Auto MA/ATK Pot', 'Disabled');
+    const autoFishingUi = makeToggleRow('Auto Fishing', 'Disabled');
 
     const echoRow = document.createElement('div');
-    echoRow.style.cssText = [
-        'cursor:pointer',
-        'display:flex',
-        'align-items:center',
-        'justify-content:space-between',
-        'gap:6px',
-        'background:rgba(22,22,28,0.48)',
-        'border:1px solid rgba(252,238,9,0.14)',
-        'border-radius:7px',
-        'padding:4px 7px',
-        'transition:background 0.15s ease,border-color 0.15s ease,box-shadow 0.15s ease'
-    ].join(';');
+    echoRow.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px;background:rgba(22,22,28,0.48);border:1px solid rgba(252,238,9,0.14);border-radius:7px;padding:4px 7px;transition:background 0.15s ease,border-color 0.15s ease,box-shadow 0.15s ease';
 
     const echoLeft = document.createElement('label');
-    echoLeft.style.cssText = [
-        'cursor:pointer',
-        'display:flex',
-        'align-items:center',
-        'gap:6px',
-        'font-weight:600',
-        'color:#f1ebe4',
-        'margin:0',
-        'min-width:0'
-    ].join(';');
+    echoLeft.style.cssText = 'cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:600;color:#f1ebe4;margin:0;min-width:0';
 
     const echoCheckbox = document.createElement('input');
     echoCheckbox.type = 'checkbox';
-    echoCheckbox.style.cssText = [
-        'cursor:pointer',
-        'width:12px',
-        'height:12px',
-        'margin:0',
-        'flex-shrink:0',
-        'accent-color:#FCEE09'
-    ].join(';');
+    echoCheckbox.style.cssText = 'cursor:pointer;width:12px;height:12px;margin:0;flex-shrink:0;accent-color:#FCEE09';
 
     const echoLabelText = document.createElement('span');
     echoLabelText.textContent = 'Auto Echo Buff';
@@ -532,58 +432,20 @@
 
     const echoBadge = document.createElement('span');
     echoBadge.textContent = 'Disabled';
-    echoBadge.style.cssText = [
-        'flex-shrink:0',
-        'font-size:9.5px',
-        'font-weight:700',
-        'font-family:monospace',
-        'padding:1.5px 6px',
-        'border-radius:999px',
-        'background:rgba(140,130,145,0.2)',
-        'color:#a8a0ab',
-        'border:1px solid rgba(252,238,9,0.25)',
-        'transition:all 0.15s ease'
-    ].join(';');
+    echoBadge.style.cssText = 'flex-shrink:0;font-size:9.5px;font-weight:700;font-family:monospace;padding:1.5px 6px;border-radius:999px;background:rgba(140,130,145,0.2);color:#a8a0ab;border:1px solid rgba(252,238,9,0.25);transition:all 0.15s ease';
 
     echoRow.appendChild(echoLeft);
     echoRow.appendChild(echoBadge);
 
     const buffMeRow = document.createElement('div');
-    buffMeRow.style.cssText = [
-        'cursor:pointer',
-        'display:none',
-        'align-items:center',
-        'justify-content:space-between',
-        'gap:6px',
-        'background:rgba(22,22,28,0.48)',
-        'border:1px solid rgba(252,238,9,0.14)',
-        'border-radius:7px',
-        'padding:4px 7px',
-        'transition:background 0.15s ease,border-color 0.15s ease,box-shadow 0.15s ease'
-    ].join(';');
+    buffMeRow.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px;background:rgba(22,22,28,0.48);border:1px solid rgba(252,238,9,0.14);border-radius:7px;padding:4px 7px;transition:background 0.15s ease,border-color 0.15s ease,box-shadow 0.15s ease';
 
     const buffMeLeft = document.createElement('label');
-    buffMeLeft.style.cssText = [
-        'cursor:pointer',
-        'display:flex',
-        'align-items:center',
-        'gap:6px',
-        'font-weight:600',
-        'color:#f1ebe4',
-        'margin:0',
-        'min-width:0'
-    ].join(';');
+    buffMeLeft.style.cssText = 'cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:600;color:#f1ebe4;margin:0;min-width:0';
 
     const buffMeCheckbox = document.createElement('input');
     buffMeCheckbox.type = 'checkbox';
-    buffMeCheckbox.style.cssText = [
-        'cursor:pointer',
-        'width:12px',
-        'height:12px',
-        'margin:0',
-        'flex-shrink:0',
-        'accent-color:#FCEE09'
-    ].join(';');
+    buffMeCheckbox.style.cssText = 'cursor:pointer;width:12px;height:12px;margin:0;flex-shrink:0;accent-color:#FCEE09';
 
     const buffMeLabelText = document.createElement('span');
     buffMeLabelText.textContent = 'Auto Buff Me';
@@ -594,18 +456,7 @@
 
     const buffMeBadge = document.createElement('span');
     buffMeBadge.textContent = 'Disabled';
-    buffMeBadge.style.cssText = [
-        'flex-shrink:0',
-        'font-size:9.5px',
-        'font-weight:700',
-        'font-family:monospace',
-        'padding:1.5px 6px',
-        'border-radius:999px',
-        'background:rgba(140,130,145,0.2)',
-        'color:#a8a0ab',
-        'border:1px solid rgba(252,238,9,0.25)',
-        'transition:all 0.15s ease'
-    ].join(';');
+    buffMeBadge.style.cssText = 'flex-shrink:0;font-size:9.5px;font-weight:700;font-family:monospace;padding:1.5px 6px;border-radius:999px;background:rgba(140,130,145,0.2);color:#a8a0ab;border:1px solid rgba(252,238,9,0.25);transition:all 0.15s ease';
 
     buffMeRow.appendChild(buffMeLeft);
     buffMeRow.appendChild(buffMeBadge);
@@ -614,16 +465,12 @@
     featureContainer.style.cssText = 'display:flex;flex-direction:column;gap:4px;position:relative;';
     bodyWrap.appendChild(featureContainer);
 
-    const buffMeSlot = document.createElement('div');
-    buffMeSlot.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
-    buffMeSlot.appendChild(buffMeRow);
-    bodyWrap.appendChild(buffMeSlot);
-
+    // The f4 slot shows Auto Buff Me when it is enabled in config, otherwise the MA/ATK pot
     const featureRowMap = {
         f1: { row: autoMtUi.row },
         f2: { row: autoStUi.row },
         f3: { row: autoBuffUi.row },
-        f4: { row: autoMaPotUi.row },
+        f4: { get row() { return cfg.autoBuffMeEnabled ? buffMeRow : autoMaPotUi.row; } },
         f5: { row: autoFishingUi.row },
         echo: { row: echoRow }
     };
@@ -678,34 +525,14 @@
     }
 
     const advSection = document.createElement('div');
-    advSection.style.cssText = [
-        'display:flex',
-        'flex-direction:column',
-        'gap:4px',
-        'background:rgba(8,8,10,0.58)',
-        'border:1px solid rgba(252,238,9,0.2)',
-        'border-radius:8px',
-        'padding:5px'
-    ].join(';');
+    advSection.style.cssText = 'display:flex;flex-direction:column;gap:4px;background:rgba(8,8,10,0.58);border:1px solid rgba(252,238,9,0.2);border-radius:8px;padding:5px';
 
     const advHeader = document.createElement('div');
-    advHeader.style.cssText = [
-        'display:flex',
-        'align-items:center',
-        'justify-content:space-between',
-        'padding:0 2px',
-        'font-size:10.5px',
-        'font-weight:700'
-    ].join(';');
+    advHeader.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:0 2px;font-size:10.5px;font-weight:700';
 
     const advTitle = document.createElement('span');
     advTitle.textContent = 'Advanced';
-    advTitle.style.cssText = [
-        'background:linear-gradient(90deg,#FCEE09 0%,#00F0FF 100%)',
-        '-webkit-background-clip:text',
-        '-webkit-text-fill-color:transparent',
-        'letter-spacing:0.35px'
-    ].join(';');
+    advTitle.style.cssText = 'background:linear-gradient(90deg,#FCEE09 0%,#00F0FF 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:0.35px';
 
     const advToggleBtn = document.createElement('button');
     advToggleBtn.textContent = '+';
@@ -723,7 +550,7 @@
     advBody.style.cssText = 'display:none;flex-direction:column;gap:4px;';
     advSection.appendChild(advBody);
 
-    const soloUi = makeToggleRow('(F6) Solo Grind', 'Disabled');
+    const soloUi = makeToggleRow('Solo Grind', 'Disabled');
     soloUi.row.style.padding = '3.5px 6px';
     soloUi.row.style.borderRadius = '6px';
     advBody.appendChild(soloUi.row);
@@ -736,33 +563,13 @@
 
     const pingLine = document.createElement('div');
     pingLine.textContent = 'Ping: Off';
-    pingLine.style.cssText = [
-        'font-family:monospace',
-        'font-size:9px',
-        'color:#a8a0ab',
-        'background:rgba(8,8,10,0.7)',
-        'border:1px solid rgba(252,238,9,0.12)',
-        'border-radius:5px',
-        'padding:2.5px 5px',
-        'white-space:nowrap',
-        'overflow:hidden',
-        'text-overflow:ellipsis'
-    ].join(';');
+    pingLine.style.cssText = 'font-family:monospace;font-size:9px;color:#a8a0ab;background:rgba(8,8,10,0.7);border:1px solid rgba(252,238,9,0.12);border-radius:5px;padding:2.5px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
     advBody.appendChild(pingLine);
 
     function makeActionBtn(text, bg) {
         const b = document.createElement('button');
         b.textContent = text;
-        b.style.cssText = [
-            'cursor:pointer',
-            `background:${bg}`,
-            'color:#f8fafc',
-            'border:1px solid rgba(255,255,255,0.12)',
-            'border-radius:6px',
-            'padding:4px 5px',
-            'font:bold 10px monospace',
-            'white-space:nowrap'
-        ].join(';');
+        b.style.cssText = `cursor:pointer;background:${bg};color:#f8fafc;border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:4px 5px;font:bold 10px monospace;white-space:nowrap`;
         return b;
     }
 
@@ -774,29 +581,12 @@
     const previewCanvas = document.createElement('canvas');
     previewCanvas.width = 185;
     previewCanvas.height = 56;
-    previewCanvas.style.cssText = [
-        'width:185px',
-        'height:56px',
-        'display:block',
-        'background:#0c0b0f',
-        'border:1px solid rgba(252,238,9,0.22)',
-        'border-radius:6px',
-        'image-rendering:pixelated',
-        'box-sizing:border-box'
-    ].join(';');
+    previewCanvas.style.cssText = 'width:185px;height:56px;display:block;background:#0c0b0f;border:1px solid rgba(252,238,9,0.22);border-radius:6px;image-rendering:pixelated;box-sizing:border-box';
     const previewCtx = previewCanvas.getContext('2d');
     advBody.appendChild(previewCanvas);
 
     const enemyRow = document.createElement('div');
-    enemyRow.style.cssText = [
-        'display:flex',
-        'align-items:center',
-        'justify-content:space-between',
-        'background:rgba(22,22,28,0.5)',
-        'border:1px solid rgba(252,238,9,0.14)',
-        'border-radius:6px',
-        'padding:3.5px 6px'
-    ].join(';');
+    enemyRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;background:rgba(22,22,28,0.5);border:1px solid rgba(252,238,9,0.14);border-radius:6px;padding:3.5px 6px';
 
     const enemyLabel = document.createElement('span');
     enemyLabel.textContent = 'Enemy count:';
@@ -804,16 +594,7 @@
 
     const enemyValue = document.createElement('span');
     enemyValue.textContent = '0';
-    enemyValue.style.cssText = [
-        'min-width:20px',
-        'text-align:center',
-        'font:bold 10px monospace',
-        'padding:1px 6px',
-        'border-radius:999px',
-        'color:#34d399',
-        'background:rgba(16,185,129,0.14)',
-        'border:1px solid rgba(52,211,153,0.32)'
-    ].join(';');
+    enemyValue.style.cssText = 'min-width:20px;text-align:center;font:bold 10px monospace;padding:1px 6px;border-radius:999px;color:#34d399;background:rgba(16,185,129,0.14);border:1px solid rgba(52,211,153,0.32)';
 
     enemyRow.appendChild(enemyLabel);
     enemyRow.appendChild(enemyValue);
@@ -832,39 +613,10 @@
     bodyWrap.appendChild(advSection);
 
     const configPanel = document.createElement('div');
-    configPanel.style.cssText = [
-        'position:absolute',
-        'top:0',
-        'left:213px',
-        'width:264px',
-        'max-height:520px',
-        'overflow-y:auto',
-        'display:none',
-        'flex-direction:column',
-        'gap:5px',
-        'background:linear-gradient(180deg,rgba(11,11,14,0.97) 0%,rgba(11,11,14,0.99) 100%)',
-        'backdrop-filter:blur(12px)',
-        '-webkit-backdrop-filter:blur(12px)',
-        'color:#f3eee8',
-        'border:1px solid rgba(252,238,9,0.32)',
-        'border-radius:10px',
-        'padding:7px',
-        'box-sizing:border-box',
-        'box-shadow:0 12px 32px rgba(2,6,23,0.78)',
-        'font:10px/1.2 Inter,system-ui,-apple-system,sans-serif',
-        'cursor:default'
-    ].join(';');
+    configPanel.style.cssText = 'position:absolute;top:0;left:213px;width:264px;max-height:520px;overflow-y:auto;display:none;flex-direction:column;gap:5px;background:linear-gradient(180deg,rgba(11,11,14,0.97) 0%,rgba(11,11,14,0.99) 100%);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#f3eee8;border:1px solid rgba(252,238,9,0.32);border-radius:10px;padding:7px;box-sizing:border-box;box-shadow:0 12px 32px rgba(2,6,23,0.78);font:10px/1.2 Inter,system-ui,-apple-system,sans-serif;cursor:default';
 
     const cfgHeader = document.createElement('div');
-    cfgHeader.style.cssText = [
-        'display:flex',
-        'align-items:center',
-        'justify-content:space-between',
-        'padding-bottom:4px',
-        'border-bottom:1px solid rgba(252,238,9,0.18)',
-        'font-weight:700',
-        'font-size:10.5px'
-    ].join(';');
+    cfgHeader.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding-bottom:4px;border-bottom:1px solid rgba(252,238,9,0.18);font-weight:700;font-size:10.5px';
 
     const cfgTitle = document.createElement('span');
     cfgTitle.textContent = 'Key & Timing Config';
@@ -873,17 +625,7 @@
     const cfgCloseBtn = document.createElement('button');
     cfgCloseBtn.textContent = '✕';
     cfgCloseBtn.title = 'Close Config';
-    cfgCloseBtn.style.cssText = [
-        'cursor:pointer',
-        'width:18px',
-        'height:16px',
-        'border-radius:4px',
-        'border:1px solid rgba(252,238,9,0.28)',
-        'background:rgba(22,22,28,0.8)',
-        'color:#f1ebe4',
-        'font:bold 10px/1 monospace',
-        'padding:0'
-    ].join(';');
+    cfgCloseBtn.style.cssText = 'cursor:pointer;width:18px;height:16px;border-radius:4px;border:1px solid rgba(252,238,9,0.28);background:rgba(22,22,28,0.8);color:#f1ebe4;font:bold 10px/1 monospace;padding:0';
 
     cfgHeader.appendChild(cfgTitle);
     cfgHeader.appendChild(cfgCloseBtn);
@@ -899,20 +641,7 @@
     function makeKeyBindButton(group, field) {
         const btn = document.createElement('button');
         btn.textContent = formatKeyLabel(cfg[group][field]);
-        btn.style.cssText = [
-            'cursor:pointer',
-            'box-sizing:border-box',
-            'width:58px',
-            'min-width:58px',
-            'padding:2px 6px',
-            'border-radius:5px',
-            'border:1px solid rgba(252,238,9,0.35)',
-            'background:rgba(8,8,10,0.85)',
-            'color:#FCEE09',
-            'font:bold 9.5px monospace',
-            'text-align:center',
-            'flex-shrink:0'
-        ].join(';');
+        btn.style.cssText = 'cursor:pointer;box-sizing:border-box;width:58px;min-width:58px;padding:2px 6px;border-radius:5px;border:1px solid rgba(252,238,9,0.35);background:rgba(8,8,10,0.85);color:#FCEE09;font:bold 9.5px monospace;text-align:center;flex-shrink:0';
 
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -934,18 +663,11 @@
         return btn;
     }
 
+    const CFG_ROW_CSS = 'display:flex;align-items:center;justify-content:space-between;gap:6px;background:rgba(22,22,28,0.52);border:1px solid rgba(252,238,9,0.14);border-radius:6px;padding:3px 6px';
+
     function addBindRow(parent, label, group, field) {
         const row = document.createElement('div');
-        row.style.cssText = [
-            'display:flex',
-            'align-items:center',
-            'justify-content:space-between',
-            'gap:6px',
-            'background:rgba(22,22,28,0.52)',
-            'border:1px solid rgba(252,238,9,0.14)',
-            'border-radius:6px',
-            'padding:3px 6px'
-        ].join(';');
+        row.style.cssText = CFG_ROW_CSS;
 
         const lbl = document.createElement('span');
         lbl.textContent = label;
@@ -960,16 +682,8 @@
 
     function addNumberRow(parent, label, min, max, step, getValue, setValue, sanitizeFn) {
         const row = document.createElement('div');
-        row.style.cssText = [
-            'display:flex',
-            'align-items:center',
-            'justify-content:space-between',
-            'gap:6px',
-            'background:rgba(22,22,28,0.52)',
-            'border:1px solid rgba(252,238,9,0.14)',
-            'border-radius:6px',
-            'padding:3.5px 6px'
-        ].join(';');
+        row.style.cssText = CFG_ROW_CSS;
+        row.style.padding = '3.5px 6px';
 
         const lbl = document.createElement('span');
         lbl.textContent = label;
@@ -979,21 +693,7 @@
         input.type = 'text';
         input.inputMode = 'decimal';
         input.value = String(getValue());
-        input.style.cssText = [
-            'box-sizing:border-box',
-            'width:58px',
-            'min-width:58px',
-            'padding:2px 0',
-            'margin:0',
-            'border-radius:5px',
-            'border:1px solid rgba(252,238,9,0.35)',
-            'background:rgba(8,8,10,0.88)',
-            'color:#f8fafc',
-            'font:bold 9.5px monospace',
-            'text-align:center',
-            'outline:none',
-            'flex-shrink:0'
-        ].join(';');
+        input.style.cssText = 'box-sizing:border-box;width:58px;min-width:58px;padding:2px 0;margin:0;border-radius:5px;border:1px solid rgba(252,238,9,0.35);background:rgba(8,8,10,0.88);color:#f8fafc;font:bold 9.5px monospace;text-align:center;outline:none;flex-shrink:0';
 
         const applyVal = () => {
             const rawNum = parseFloat(String(input.value).trim());
@@ -1026,16 +726,17 @@
     }
 
     const hkSectionLabel = document.createElement('div');
-    hkSectionLabel.textContent = 'HOTKEYS (F1-F6)';
+    hkSectionLabel.textContent = 'HOTKEYS';
     hkSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#FCEE09;letter-spacing:0.4px;margin-top:2px;';
     configPanel.appendChild(hkSectionLabel);
 
     addBindRow(configPanel, 'Toggle Auto MT', 'hotkeys', 'f1');
     addBindRow(configPanel, 'Toggle Auto ST', 'hotkeys', 'f2');
     addBindRow(configPanel, 'Run All Skills Buff', 'hotkeys', 'f3');
-    addBindRow(configPanel, 'Toggle Auto MA/ATK Pot', 'hotkeys', 'f4');
+    const f4BindRow = addBindRow(configPanel, 'Toggle Auto MA/ATK Pot', 'hotkeys', 'f4');
     addBindRow(configPanel, 'Toggle Fishing', 'hotkeys', 'f5');
     addBindRow(configPanel, 'Toggle Solo Grind', 'hotkeys', 'f6');
+    addBindRow(configPanel, 'Toggle Auto Echo Buff', 'hotkeys', 'f7');
 
     const actSectionLabel = document.createElement('div');
     actSectionLabel.textContent = 'ACTION KEYS & TIMINGS';
@@ -1047,40 +748,15 @@
 
     addBindRow(configPanel, 'Auto Skills Buff - 1 Key', 'actions', 'buffKey1');
     const buff2Row = document.createElement('div');
-    buff2Row.style.cssText = [
-        'display:flex',
-        'align-items:center',
-        'justify-content:space-between',
-        'gap:6px',
-        'background:rgba(22,22,28,0.52)',
-        'border:1px solid rgba(252,238,9,0.14)',
-        'border-radius:6px',
-        'padding:3px 6px'
-    ].join(';');
+    buff2Row.style.cssText = CFG_ROW_CSS;
 
     const buff2Left = document.createElement('label');
-    buff2Left.style.cssText = [
-        'cursor:pointer',
-        'display:flex',
-        'align-items:center',
-        'gap:5px',
-        'color:#f1ebe4',
-        'font-weight:600',
-        'margin:0',
-        'min-width:0'
-    ].join(';');
+    buff2Left.style.cssText = 'cursor:pointer;display:flex;align-items:center;gap:5px;color:#f1ebe4;font-weight:600;margin:0;min-width:0';
 
     const buff2Checkbox = document.createElement('input');
     buff2Checkbox.type = 'checkbox';
     buff2Checkbox.checked = Boolean(cfg.buff2Enabled);
-    buff2Checkbox.style.cssText = [
-        'cursor:pointer',
-        'width:12px',
-        'height:12px',
-        'margin:0',
-        'flex-shrink:0',
-        'accent-color:#FCEE09'
-    ].join(';');
+    buff2Checkbox.style.cssText = 'cursor:pointer;width:12px;height:12px;margin:0;flex-shrink:0;accent-color:#FCEE09';
 
     const buff2Lbl = document.createElement('span');
     buff2Lbl.textContent = 'Auto Skills Buff - 2 Key';
@@ -1106,40 +782,15 @@
     );
 
     const buff3Row = document.createElement('div');
-    buff3Row.style.cssText = [
-        'display:flex',
-        'align-items:center',
-        'justify-content:space-between',
-        'gap:6px',
-        'background:rgba(22,22,28,0.52)',
-        'border:1px solid rgba(252,238,9,0.14)',
-        'border-radius:6px',
-        'padding:3px 6px'
-    ].join(';');
+    buff3Row.style.cssText = CFG_ROW_CSS;
 
     const buff3Left = document.createElement('label');
-    buff3Left.style.cssText = [
-        'cursor:pointer',
-        'display:flex',
-        'align-items:center',
-        'gap:5px',
-        'color:#f1ebe4',
-        'font-weight:600',
-        'margin:0',
-        'min-width:0'
-    ].join(';');
+    buff3Left.style.cssText = 'cursor:pointer;display:flex;align-items:center;gap:5px;color:#f1ebe4;font-weight:600;margin:0;min-width:0';
 
     const buff3Checkbox = document.createElement('input');
     buff3Checkbox.type = 'checkbox';
     buff3Checkbox.checked = Boolean(cfg.buff3Enabled);
-    buff3Checkbox.style.cssText = [
-        'cursor:pointer',
-        'width:12px',
-        'height:12px',
-        'margin:0',
-        'flex-shrink:0',
-        'accent-color:#FCEE09'
-    ].join(';');
+    buff3Checkbox.style.cssText = 'cursor:pointer;width:12px;height:12px;margin:0;flex-shrink:0;accent-color:#FCEE09';
 
     const buff3Lbl = document.createElement('span');
     buff3Lbl.textContent = 'Auto Skills Buff - 3 Key';
@@ -1242,17 +893,8 @@
     configPanel.appendChild(cmdSectionLabel);
 
     const autoBuffMeCfgRow = document.createElement('div');
-    autoBuffMeCfgRow.style.cssText = [
-        'cursor:pointer',
-        'display:flex',
-        'align-items:center',
-        'justify-content:space-between',
-        'gap:6px',
-        'background:rgba(22,22,28,0.52)',
-        'border:1px solid rgba(252,238,9,0.14)',
-        'border-radius:6px',
-        'padding:3px 6px'
-    ].join(';');
+    autoBuffMeCfgRow.style.cssText = CFG_ROW_CSS;
+    autoBuffMeCfgRow.style.cursor = 'pointer';
 
     const autoBuffMeCfgLbl = document.createElement('span');
     autoBuffMeCfgLbl.textContent = 'Auto Buff Me';
@@ -1260,17 +902,7 @@
 
     const autoBuffMeCfgBadge = document.createElement('span');
     autoBuffMeCfgBadge.textContent = 'Disabled';
-    autoBuffMeCfgBadge.style.cssText = [
-        'flex-shrink:0',
-        'font-size:9.5px',
-        'font-weight:700',
-        'font-family:monospace',
-        'padding:1.5px 6px',
-        'border-radius:999px',
-        'background:rgba(140,130,145,0.2)',
-        'color:#a8a0ab',
-        'border:1px solid rgba(252,238,9,0.25)'
-    ].join(';');
+    autoBuffMeCfgBadge.style.cssText = 'flex-shrink:0;font-size:9.5px;font-weight:700;font-family:monospace;padding:1.5px 6px;border-radius:999px;background:rgba(140,130,145,0.2);color:#a8a0ab;border:1px solid rgba(252,238,9,0.25)';
 
     autoBuffMeCfgRow.appendChild(autoBuffMeCfgLbl);
     autoBuffMeCfgRow.appendChild(autoBuffMeCfgBadge);
@@ -1350,7 +982,7 @@
 #km-hud [data-km]{font-size:11.5px!important;font-weight:700!important;letter-spacing:0!important}
 #km-hud [data-km] *{font-weight:700!important;font-size:11.5px!important}
 #km-hud [data-km] [data-km-badge]{display:inline-flex!important;align-items:center;justify-content:flex-end;gap:5px;min-width:0!important;padding-left:0!important;padding-right:0!important;white-space:nowrap}
-#km-hud [data-km] [data-key]::before{content:attr(data-key);font-size:10px;line-height:13px;padding:0 3px}
+#km-hud [data-km] [data-key]::before{content:attr(data-key);display:inline-block;margin-right:6px;min-width:12px;text-align:center;font-size:10px;line-height:13px;padding:0 3px;border:1px solid currentColor}
 #km-hud [data-km="on"] [data-key]::before{background:#000;color:#FCEE09;-webkit-text-fill-color:#FCEE09}
 #km-hud [data-km="timer"] [data-key]::before{background:#000;color:#00F0FF;-webkit-text-fill-color:#00F0FF}
 #km-adv{background:transparent!important;border:0!important;border-top:1px solid rgba(252,238,9,.3)!important;border-radius:0!important;box-shadow:none!important;text-transform:uppercase}
@@ -1364,19 +996,23 @@
     document.body.appendChild(hud);
 
     function refreshConfigLabels() {
-        autoMtUi.left.textContent = 'Auto MT';
-        autoMtUi.badge.dataset.key = formatKeyLabel(cfg.hotkeys.f1);
-        autoStUi.left.textContent = 'Auto ST';
-        autoStUi.badge.dataset.key = formatKeyLabel(cfg.hotkeys.f2);
-        autoBuffUi.left.textContent = 'All Skills Buff';
-        autoBuffUi.badge.dataset.key = formatKeyLabel(cfg.hotkeys.f3);
-        autoMaPotUi.left.textContent = 'Auto MA/ATK Pot';
-        autoMaPotUi.badge.dataset.key = formatKeyLabel(cfg.hotkeys.f4);
-        autoFishingUi.left.textContent = 'Auto Fishing';
-        autoFishingUi.badge.dataset.key = formatKeyLabel(cfg.hotkeys.f5);
-        soloUi.left.textContent = 'Solo Grind';
-        soloUi.badge.dataset.key = formatKeyLabel(cfg.hotkeys.f6);
+        // [label element, text, hotkey] - the key is drawn in front of the text
+        const rows = [
+            [autoMtUi.left, 'Auto MT', 'f1'],
+            [autoStUi.left, 'Auto ST', 'f2'],
+            [autoBuffUi.left, 'All Skills Buff', 'f3'],
+            [autoMaPotUi.left, 'Auto MA/ATK Pot', 'f4'],
+            [buffMeLabelText, 'Auto Buff Me', 'f4'],
+            [autoFishingUi.left, 'Auto Fishing', 'f5'],
+            [soloUi.left, 'Solo Grind', 'f6'],
+            [echoLabelText, 'Auto Echo Buff', 'f7']
+        ];
+        rows.forEach(([el, text, hk]) => {
+            el.textContent = text;
+            el.dataset.key = formatKeyLabel(cfg.hotkeys[hk]);
+        });
 
+        f4BindRow.lbl.textContent = cfg.autoBuffMeEnabled ? 'Toggle Auto Buff Me' : 'Toggle Auto MA/ATK Pot';
         setBadgeState(autoBuffMeCfgBadge, Boolean(cfg.autoBuffMeEnabled), cfg.autoBuffMeEnabled ? 'Enabled' : 'Disabled');
 
         bindingButtons.forEach((item) => {
@@ -1784,7 +1420,7 @@
     ];
     hud.addEventListener('mousedown', (e) => {
         if (
-            e.target.tagName === 'BUTTON' ||
+            e.target.closest('button') ||
             e.target.tagName === 'INPUT' ||
             configPanel.contains(e.target) ||
             interactiveRows.some((r) => e.target === r || r.contains(e.target))
@@ -2471,12 +2107,12 @@
     }
 
     function syncAutoBuffMeVisibility() {
-        const enabledInCfg = Boolean(cfg.autoBuffMeEnabled);
-        buffMeRow.style.display = enabledInCfg ? 'flex' : 'none';
-        setBadgeState(autoBuffMeCfgBadge, enabledInCfg, enabledInCfg ? 'Enabled' : 'Disabled');
-        if (!enabledInCfg && buffMeActive) {
-            setBuffMeActive(false);
-        }
+        const on = Boolean(cfg.autoBuffMeEnabled);
+        // Stop whichever feature is about to be hidden
+        if (on && autoMaPotRunning) stopAutoMaPot();
+        if (!on && buffMeActive) setBuffMeActive(false);
+        renderFeatureRows();
+        refreshConfigLabels();
     }
 
     autoBuffMeCfgRow.addEventListener('click', (e) => {
@@ -2491,40 +2127,19 @@
         setBuffMeActive(buffMeCheckbox.checked);
     });
 
-    buffMeRow.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (e.target === buffMeCheckbox) return;
-        e.preventDefault();
-        setBuffMeActive(!buffMeActive);
-    });
+    attachFeatureDragHandlers('f4', buffMeRow, () => setBuffMeActive(!buffMeActive), (t) => t === buffMeCheckbox);
 
+    // Theme both f4 rows, including the one that is not on screen
+    setBadgeState(autoMaPotUi.badge, false, 'Disabled');
+    setBadgeState(buffMeBadge, false, 'Disabled');
     syncAutoBuffMeVisibility();
 
     function createBoxOverlay(borderColor, fillColor) {
         const el = document.createElement('div');
-        el.style.cssText = [
-            'position:fixed',
-            'display:none',
-            'z-index:2147483646',
-            `border:2px dashed ${borderColor}`,
-            `background:${fillColor}`,
-            'box-sizing:border-box',
-            'cursor:move',
-            'user-select:none'
-        ].join(';');
+        el.style.cssText = `position:fixed;display:none;z-index:2147483646;border:2px dashed ${borderColor};background:${fillColor};box-sizing:border-box;cursor:move;user-select:none`;
 
         const handle = document.createElement('div');
-        handle.style.cssText = [
-            'position:absolute',
-            'right:-5px',
-            'bottom:-5px',
-            'width:10px',
-            'height:10px',
-            `background:${borderColor}`,
-            'border:1px solid #000',
-            'border-radius:2px',
-            'cursor:nwse-resize'
-        ].join(';');
+        handle.style.cssText = `position:absolute;right:-5px;bottom:-5px;width:10px;height:10px;background:${borderColor};border:1px solid #000;border-radius:2px;cursor:nwse-resize`;
 
         el.appendChild(handle);
         document.body.appendChild(el);
@@ -3070,13 +2685,17 @@
             triggerAutoBuffF3();
         } else if (matchesBinding(e, cfg.hotkeys.f4)) {
             e.preventDefault();
-            toggleAutoMaPotF4();
+            if (cfg.autoBuffMeEnabled) setBuffMeActive(!buffMeActive);
+            else toggleAutoMaPotF4();
         } else if (matchesBinding(e, cfg.hotkeys.f5)) {
             e.preventDefault();
             toggleAutoFishingF5();
         } else if (matchesBinding(e, cfg.hotkeys.f6)) {
             e.preventDefault();
             toggleSoloBotF6();
+        } else if (matchesBinding(e, cfg.hotkeys.f7)) {
+            e.preventDefault();
+            setBuffEchoEnabled(!buffEchoEnabled);
         }
     }, true);
 
