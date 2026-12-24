@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v3.8
+// @name         KuroMS Helper v3.9
 // @namespace    https://play.playkuro.com/
-// @version      3.8
+// @version      3.9
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -112,6 +112,7 @@
         return {
             buffDelay1To2Sec: 3.5,
             buffDelay2To3Sec: 3.5,
+            buff2Enabled: true,
             buff3Enabled: false,
             maPotCooldownMin: DEFAULT_MA_POT_COOLDOWN_MIN,
             timelapsCooldownMin: DEFAULT_ECHO_COOLDOWN_MIN,
@@ -151,6 +152,7 @@
                     defs.buffDelay1To2Sec
                 ),
                 buffDelay2To3Sec: sanitizeDelaySec(parsed.buffDelay2To3Sec, defs.buffDelay2To3Sec),
+                buff2Enabled: parsed.buff2Enabled !== false,
                 buff3Enabled: Boolean(parsed.buff3Enabled),
                 maPotCooldownMin: sanitizeCooldownMin(parsed.maPotCooldownMin, defs.maPotCooldownMin),
                 timelapsCooldownMin: sanitizeCooldownMin(parsed.timelapsCooldownMin, defs.timelapsCooldownMin),
@@ -384,7 +386,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v3.8';
+    titleLabel.textContent = 'KuroMS Helper v3.9';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#bae6fd 100%)',
         '-webkit-background-clip:text',
@@ -818,36 +820,6 @@
 
     bodyWrap.appendChild(advSection);
 
-    const ipRow = document.createElement('div');
-    ipRow.title = 'Click to refresh Public IP';
-    ipRow.style.cssText = [
-        'cursor:pointer',
-        'display:flex',
-        'align-items:center',
-        'justify-content:center',
-        'background:linear-gradient(90deg,rgba(14,116,144,0.24) 0%,rgba(30,41,59,0.72) 50%,rgba(14,116,144,0.24) 100%)',
-        'border:1px solid rgba(56,189,248,0.28)',
-        'border-radius:7px',
-        'padding:4.5px 7px',
-        'font-family:monospace',
-        'font-size:9.5px',
-        'text-align:center'
-    ].join(';');
-
-    const ipText = document.createElement('span');
-    ipText.textContent = 'Public IP : Loading...';
-    ipText.style.cssText = [
-        'color:#7dd3fc',
-        'font-weight:700',
-        'white-space:nowrap',
-        'overflow:hidden',
-        'text-overflow:ellipsis',
-        'text-align:center'
-    ].join(';');
-
-    ipRow.appendChild(ipText);
-    bodyWrap.appendChild(ipRow);
-
     const configPanel = document.createElement('div');
     configPanel.style.cssText = [
         'position:absolute',
@@ -1063,6 +1035,54 @@
     addBindRow(configPanel, 'Auto ST Hold', 'actions', 'stKey');
 
     addBindRow(configPanel, 'Auto Skills Buff - 1 Key', 'actions', 'buffKey1');
+    const buff2Row = document.createElement('div');
+    buff2Row.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'gap:6px',
+        'background:rgba(30,41,59,0.52)',
+        'border:1px solid rgba(148,163,184,0.14)',
+        'border-radius:6px',
+        'padding:3px 6px'
+    ].join(';');
+
+    const buff2Left = document.createElement('label');
+    buff2Left.style.cssText = [
+        'cursor:pointer',
+        'display:flex',
+        'align-items:center',
+        'gap:5px',
+        'color:#e2e8f0',
+        'font-weight:600',
+        'margin:0',
+        'min-width:0'
+    ].join(';');
+
+    const buff2Checkbox = document.createElement('input');
+    buff2Checkbox.type = 'checkbox';
+    buff2Checkbox.checked = Boolean(cfg.buff2Enabled);
+    buff2Checkbox.style.cssText = [
+        'cursor:pointer',
+        'width:12px',
+        'height:12px',
+        'margin:0',
+        'flex-shrink:0',
+        'accent-color:#38bdf8'
+    ].join(';');
+
+    const buff2Lbl = document.createElement('span');
+    buff2Lbl.textContent = 'Auto Skills Buff - 2 Key';
+    buff2Lbl.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+
+    buff2Left.appendChild(buff2Checkbox);
+    buff2Left.appendChild(buff2Lbl);
+
+    const buff2KeyBtn = makeKeyBindButton('actions', 'buffKey2');
+    buff2Row.appendChild(buff2Left);
+    buff2Row.appendChild(buff2KeyBtn);
+    configPanel.appendChild(buff2Row);
+
     const delay1To2RowObj = addNumberRow(
         configPanel,
         'Auto Skills Buff Delay 1 to 2',
@@ -1073,8 +1093,6 @@
         (v) => { cfg.buffDelay1To2Sec = v; },
         (v) => sanitizeDelaySec(v, 3.5)
     );
-
-    addBindRow(configPanel, 'Auto Skills Buff - 2 Key', 'actions', 'buffKey2');
 
     const buff3Row = document.createElement('div');
     buff3Row.style.cssText = [
@@ -1136,6 +1154,16 @@
     );
 
     function syncBuff3Controls() {
+        const enabled2 = Boolean(cfg.buff2Enabled);
+        buff2Checkbox.checked = enabled2;
+        buff2KeyBtn.disabled = !enabled2;
+        buff2KeyBtn.style.opacity = enabled2 ? '1' : '0.45';
+        buff2KeyBtn.style.cursor = enabled2 ? 'pointer' : 'not-allowed';
+
+        delay1To2RowObj.input.disabled = !enabled2;
+        delay1To2RowObj.row.style.opacity = enabled2 ? '1' : '0.45';
+        delay1To2RowObj.input.style.cursor = enabled2 ? 'text' : 'not-allowed';
+
         const enabled = Boolean(cfg.buff3Enabled);
         buff3Checkbox.checked = enabled;
         buff3KeyBtn.disabled = !enabled;
@@ -1146,6 +1174,17 @@
         delay2To3RowObj.row.style.opacity = enabled ? '1' : '0.45';
         delay2To3RowObj.input.style.cursor = enabled ? 'text' : 'not-allowed';
     }
+
+    buff2Checkbox.addEventListener('change', (e) => {
+        e.stopPropagation();
+        cfg.buff2Enabled = buff2Checkbox.checked;
+        if (!cfg.buff2Enabled && listeningBinding && listeningBinding.btn === buff2KeyBtn) {
+            listeningBinding = null;
+        }
+        syncBuff3Controls();
+        refreshConfigLabels();
+        saveConfig(cfg);
+    });
 
     buff3Checkbox.addEventListener('change', (e) => {
         e.stopPropagation();
@@ -1309,54 +1348,6 @@
     });
 
     refreshConfigLabels();
-
-    async function fetchPublicIpInfo() {
-        ipText.textContent = 'Public IP : Checking...';
-        try {
-            const res = await fetch('https://ipapi.co/json/', { cache: 'no-store' });
-            if (res.ok) {
-                const data = await res.json();
-                const ip = (data && data.ip) ? String(data.ip).trim() : '';
-                const cc = (data && data.country_code) ? String(data.country_code).trim().toUpperCase() : '??';
-                if (ip) {
-                    ipText.textContent = `Public IP : ${ip} - ${cc}`;
-                    return;
-                }
-            }
-        } catch {
-            // fallback below
-        }
-
-        try {
-            const ipRes = await fetch('https://api.ipify.org?format=json', { cache: 'no-store' });
-            const ipData = ipRes.ok ? await ipRes.json() : null;
-            const ip = (ipData && ipData.ip) ? String(ipData.ip).trim() : '';
-            if (!ip) {
-                ipText.textContent = 'Public IP : Unavailable';
-                return;
-            }
-            let cc = '??';
-            try {
-                const geoRes = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, { cache: 'no-store' });
-                const geoData = geoRes.ok ? await geoRes.json() : null;
-                if (geoData && geoData.country_code) {
-                    cc = String(geoData.country_code).trim().toUpperCase();
-                }
-            } catch {
-                // keep ??
-            }
-            ipText.textContent = `Public IP : ${ip} - ${cc}`;
-        } catch {
-            ipText.textContent = 'Public IP : Unavailable';
-        }
-    }
-
-    ipRow.addEventListener('click', (e) => {
-        e.stopPropagation();
-        fetchPublicIpInfo();
-    });
-
-    fetchPublicIpInfo();
 
     function syncHeaderDot() {
         const anyActive =
@@ -1719,8 +1710,7 @@
         soloUi.row,
         relayUi.row,
         echoRow,
-        buffMeRow,
-        ipRow
+        buffMeRow
     ];
     hud.addEventListener('mousedown', (e) => {
         if (
@@ -1959,30 +1949,29 @@
         const delay2Ms = Math.max(100, Math.round(sanitizeDelaySec(cfg.buffDelay2To3Sec, 3.5) * 1000));
         const includeBuff3 = Boolean(cfg.buff3Enabled);
 
-        dispatchSingleSpec(cfg.actions.buffKey1);
+        // Buff 1 always; 2 and 3 only when ticked. The wait before each one is its own delay.
+        const steps = [];
+        if (cfg.buff2Enabled) steps.push({ key: cfg.actions.buffKey2, waitMs: delay1Ms });
+        if (includeBuff3) steps.push({ key: cfg.actions.buffKey3, waitMs: delay2Ms });
+        const finishMs = steps.length ? steps[steps.length - 1].waitMs : 500;
 
-        buffStepTimer1 = setTimeout(() => {
-            buffStepTimer1 = null;
-            dispatchSingleSpec(cfg.actions.buffKey2);
-
-            if (!includeBuff3) {
+        const runStep = (i) => {
+            if (i >= steps.length) {
                 buffFinishTimer = setTimeout(() => {
                     buffFinishTimer = null;
                     setAutoBuffReady();
-                }, delay1Ms);
+                }, finishMs);
                 return;
             }
+            buffStepTimer1 = setTimeout(() => {
+                buffStepTimer1 = null;
+                dispatchSingleSpec(steps[i].key);
+                runStep(i + 1);
+            }, steps[i].waitMs);
+        };
 
-            buffStepTimer2 = setTimeout(() => {
-                buffStepTimer2 = null;
-                dispatchSingleSpec(cfg.actions.buffKey3);
-
-                buffFinishTimer = setTimeout(() => {
-                    buffFinishTimer = null;
-                    setAutoBuffReady();
-                }, delay2Ms);
-            }, delay2Ms);
-        }, delay1Ms);
+        dispatchSingleSpec(cfg.actions.buffKey1);
+        runStep(0);
     }
 
     attachFeatureDragHandlers('f3', autoBuffUi.row, triggerAutoBuffF3);
