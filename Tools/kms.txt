@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMS Helper v4.0
+// @name         KuroMS Helper v4.1
 // @namespace    https://play.playkuro.com/
-// @version      4.0
+// @version      4.1
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -386,7 +386,7 @@
     dot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,0.65);display:inline-block;';
 
     const titleLabel = document.createElement('span');
-    titleLabel.textContent = 'KuroMS Helper v4.0';
+    titleLabel.textContent = 'KuroMS Helper v4.1';
     titleLabel.style.cssText = [
         'background:linear-gradient(90deg,#f8fafc 0%,#ffdcae 100%)',
         '-webkit-background-clip:text',
@@ -1502,8 +1502,11 @@
         const isSender = relayMode === 'sender';
         const isReceiver = relayMode === 'receiver';
 
-        pingLine.style.display = isOff ? 'none' : 'block';
-        resetRelayBtn.style.display = isSender ? 'block' : 'none';
+        // Relay controls show only with Solo Grind on. Receivers keep them, since they don't run Solo Grind.
+        const showRelay = soloBotEnabled || isReceiver;
+        relayUi.row.style.display = showRelay ? 'flex' : 'none';
+        pingLine.style.display = showRelay && !isOff ? 'block' : 'none';
+        resetRelayBtn.style.display = showRelay && isSender ? 'block' : 'none';
 
         previewCanvas.style.display = isReceiver ? 'none' : 'block';
         selectMapBtn.style.display = isReceiver ? 'none' : 'block';
@@ -2777,6 +2780,7 @@
 
     function setSoloBotUI(enabled) {
         soloBotEnabled = Boolean(enabled);
+        syncRelayAndReceiverUI();
         setBadgeState(soloUi.badge, soloBotEnabled, soloBotEnabled ? 'Running' : 'Disabled');
         if (!soloBotEnabled && buffEchoEnabled) {
             setBuffEchoEnabled(false);
