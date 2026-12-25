@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KuroMS Helper
 // @nameKuroMS Helper
-// @version      5.4
+// @version      5.5
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -11,7 +11,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.4';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.5';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -1062,7 +1062,7 @@
 #km-hud button[data-on="1"]{background:#232030!important;color:#4ADE80!important}
 #km-enemy{background:#22C55E!important;border:2px solid #181622!important;color:#181622!important}
 #km-enemy[data-alert="1"]{background:#FB7185!important}
-#km-cfg{left:298px!important;top:-2px!important;width:298px!important;max-height:95vh!important;padding:6px!important;text-transform:uppercase}
+#km-cfg{left:298px!important;top:-2px!important;width:298px!important;max-height:520px!important;overflow-y:auto!important;overscroll-behavior:contain;padding:6px!important;text-transform:uppercase}
 #km-cfg>*{flex-shrink:0}
 #km-cfg>div:first-child{border-bottom:2px solid #181622!important;padding-bottom:5px!important}
 #km-cfg>div:first-child span{font-family:'Press Start 2P',monospace!important;font-size:8.5px!important;color:#181622!important}
@@ -1104,7 +1104,7 @@
 #km-adv [data-key]::before{margin-right:5px}
 #km-adv button{font-size:10px!important}
 #km-adv div:has(>#km-enemy) span{font-size:10px!important}
-#km-cfg{left:230px!important;width:286px!important}
+#km-cfg{left:230px!important;width:330px!important}
 #km-cfg .km-row *,#km-cfg [data-km] *,#km-cfg select{font-size:10.5px!important}
 #km-head{padding:1px 6px 4px!important}
 #km-head button{width:20px!important;min-width:20px!important;height:19px!important}
@@ -1117,6 +1117,13 @@
     font.href = 'https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&display=swap';
     hud.appendChild(font);
     document.body.appendChild(hud);
+
+    // Scroll the config with the mouse wheel without the game taking the event
+    configPanel.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        configPanel.scrollTop += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    }, { passive: false });
 
     featureContainer.id = 'km-grid';
     configPanel.id = 'km-cfg';
@@ -1165,7 +1172,7 @@
     let resizeDrag = null;
     [
         'top:0;bottom:14px;right:-4px;width:9px;cursor:ew-resize',
-        'right:-4px;bottom:-4px;width:16px;height:16px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 50%,#00F0FF 50%)'
+        'right:-4px;bottom:-4px;width:16px;height:16px;cursor:nwse-resize'
     ].forEach((css, i) => {
         const handle = document.createElement('div');
         handle.style.cssText = `position:absolute;z-index:20;${css}`;
@@ -1781,12 +1788,10 @@
         return typed;
     }
 
-    // --- Double-tap Arrow Up pauses Auto MT / Auto ST for a moment ---
-    const DOUBLE_TAP_MS = 400;
+    // --- Arrow Up pauses Auto MT / Auto ST for a moment ---
     const HOLD_PAUSE_MS = 1000;
     let holdPaused = false;
     let holdPauseTimer = null;
-    let lastArrowUpAt = 0;
 
     function pauseHolding() {
         if (!autoMtRunning && !autoStRunning) return;
@@ -2947,16 +2952,8 @@
             return;
         }
 
-        if (e.key === 'ArrowUp') {
-            const now = Date.now();
-            if (now - lastArrowUpAt <= DOUBLE_TAP_MS) {
-                lastArrowUpAt = 0;
-                pauseHolding();
-            } else {
-                lastArrowUpAt = now;
-            }
-            // no return or preventDefault: the game still gets the arrow key
-        }
+        // A tap on Arrow Up pauses Auto MT / ST. No preventDefault: the game still gets the key.
+        if (e.key === 'ArrowUp') pauseHolding();
 
         if (matchesBinding(e, cfg.hotkeys.f1)) {
             e.preventDefault();
