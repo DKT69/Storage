@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMarket Helper v5.2
+// @name         KuroMarket Helper v5.3
 // @namespace    http://tampermonkey.net/
-// @version      5.2
-// @description  KuroMarket Helper v5.2: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
+// @version      5.3
+// @description  KuroMarket Helper v5.3: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1369,11 +1369,33 @@
     return null;
   }
 
+  // "+7 ATT, +12 M.ATT, +9 STR, +16 INT" becomes "+12 M.ATT, +16 INT".
+  function shortGemSummary(summary) {
+    const totals = {};
+    for (const m of String(summary || '').matchAll(/\+\s*(\d+)\s*([^+]+)/g)) {
+      for (const part of m[2].split(/[,/]/)) {
+        const name = part.trim().toUpperCase().replace(/^W\.?ATT$/, 'ATT');
+        const names = name === 'ALL STATS' ? ['STR', 'DEX', 'INT', 'LUK'] : [name];
+        names.forEach((n) => (totals[n] = Math.max(totals[n] || 0, Number(m[1]))));
+      }
+    }
+
+    const best = (names) => {
+      const max = Math.max(0, ...names.map((n) => totals[n] || 0));
+      if (!max) return '';
+      const top = names.filter((n) => totals[n] === max);
+      return `+${max} ${top.length === 4 ? 'All Stats' : top.join('/')}`;
+    };
+
+    const short = [best(['ATT', 'M.ATT']), best(['STR', 'DEX', 'INT', 'LUK'])].filter(Boolean).join(', ');
+    return short || summary;
+  }
+
   function renderPrettyGemSection({ title, summary, sockets }) {
     const orderedSockets = sortSocketsCustom(sockets);
 
     const summaryHtml = summary
-      ? `<div style="color:${UI.emerald};font-weight:700;font-size:12px;text-align:center;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid ${UI.border};">${escapeHtml(summary)}</div>`
+      ? `<div style="color:${UI.emerald};font-weight:700;font-size:12px;text-align:center;padding-bottom:5px;margin-bottom:5px;border-bottom:1px solid ${UI.border};">${escapeHtml(shortGemSummary(summary))}</div>`
       : '';
 
     const socketsHtml = orderedSockets
@@ -1386,7 +1408,7 @@
         const groupedStats = formatGroupedSocketStats(sock.stats || '');
         const stats = escapeHtml(groupedStats);
         return `
-          <div style="margin-top:8px;">
+          <div style="margin-top:5px;">
             <div style="color:${UI.text};font-weight:700;font-size:12.5px;line-height:1.35;">${label}</div>
             ${stats ? `<div style="color:${UI.gemStat};font-weight:700;font-size:12px;line-height:1.4;margin-top:1px;">${stats}</div>` : ''}
           </div>
@@ -1886,9 +1908,9 @@
     }
 
     badge.style.cssText = [
-      'margin-top:9px;',
-      'min-width:290px;',
-      'max-width:420px;',
+      'margin-top:6px;',
+      'width:250px;',
+      'max-width:100%;',
       `border:1px solid ${UI.cardBorder};`,
       `background:${UI.cardBg};`,
       'font-size:12.5px;',
@@ -1899,18 +1921,18 @@
     ].join('');
 
     const bannerHtml = `
-      <div style="background:${UI.bannerGrad};color:#ffffff;font-weight:800;font-size:15px;letter-spacing:0.7px;padding:9px 14px;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,0.35);">
+      <div style="background:${UI.bannerGrad};color:#ffffff;font-weight:800;font-size:13px;letter-spacing:0.4px;padding:5px 8px;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,0.35);">
         ${escapeHtml(bannerText)}
       </div>
     `;
 
     const divider =
       scrollHtml && gemHtml
-        ? `<div style="border-top:1px solid ${UI.border};margin:10px 0;"></div>`
+        ? `<div style="border-top:1px solid ${UI.border};margin:6px 0;"></div>`
         : '';
 
     const bodyHtml = scrollHtml || gemHtml ? `
-      <div style="padding:10px 14px 12px;">
+      <div style="padding:6px 10px 8px;">
         ${scrollHtml}${divider}${gemHtml}
       </div>
     ` : '';
@@ -2065,7 +2087,7 @@
 
     panel.innerHTML = `
       <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;color:${UI.headerText};">
-        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v5.2</span>
+        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v5.3</span>
         <div style="display:flex;align-items:center;gap:4px;">
           <button id="tm-mode-btn" type="button" title="Switch to Black background" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">☾</button>
           <button id="tm-theme-btn" type="button" title="Switch accent color" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${PALETTES[currentThemeName].icon}</button>
