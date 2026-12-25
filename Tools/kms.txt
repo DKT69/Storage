@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         KuroMS Helper
 // @nameKuroMS Helper
-// @version      5.6
+// @version      5.7
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
+// @run-at       document-start
 // @connect      127.0.0.1
 // @connect      localhost
 // ==/UserScript==
@@ -11,7 +12,15 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.6';
+    // Registered first, so Key Reverse can replace a key before the game sees it
+    let keyInterceptor = null;
+    ['keydown', 'keyup'].forEach((type) => {
+        window.addEventListener(type, (e) => { if (keyInterceptor) keyInterceptor(e); }, true);
+    });
+
+    function startHelper() {
+
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.7';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -118,6 +127,7 @@
             maPotCooldownMin: DEFAULT_MA_POT_COOLDOWN_MIN,
             timelapsCooldownMin: DEFAULT_ECHO_COOLDOWN_MIN,
             autoBuffMeEnabled: false,
+            keyReverseEnabled: false,
             theme: 'pixel',
             hotkeys: {
                 f1: makeKeySpec('F1', 'F1', 112, 0),
@@ -126,7 +136,8 @@
                 f4: makeKeySpec('F4', 'F4', 115, 0),
                 f5: makeKeySpec('F5', 'F5', 116, 0),
                 f6: makeKeySpec('F6', 'F6', 117, 0),
-                f7: makeKeySpec('F7', 'F7', 118, 0)
+                f7: makeKeySpec('F7', 'F7', 118, 0),
+                f8: makeKeySpec('F4', 'F4', 115, 0)
             },
             actions: {
                 mtKey: makeKeySpec('x', 'KeyX', 88, 120),
@@ -134,6 +145,7 @@
                 buffKey1: makeKeySpec('a', 'KeyA', 65, 97),
                 buffKey2: makeKeySpec('s', 'KeyS', 83, 115),
                 buffKey3: makeKeySpec('d', 'KeyD', 68, 100),
+                jumpKey: makeKeySpec('Alt', 'AltLeft', 18, 0),
                 maPotKey: makeKeySpec('PageDown', 'PageDown', 34, 0),
                 fishDotKey: makeKeySpec('.', 'Period', 190, 46),
                 fishYKey: makeKeySpec('y', 'KeyY', 89, 121),
@@ -159,7 +171,8 @@
                 buff3Enabled: Boolean(parsed.buff3Enabled),
                 maPotCooldownMin: sanitizeCooldownMin(parsed.maPotCooldownMin, defs.maPotCooldownMin),
                 timelapsCooldownMin: sanitizeCooldownMin(parsed.timelapsCooldownMin, defs.timelapsCooldownMin),
-                autoBuffMeEnabled: Boolean(parsed.autoBuffMeEnabled),
+                autoBuffMeEnabled: Boolean(parsed.autoBuffMeEnabled) && !parsed.keyReverseEnabled,
+                keyReverseEnabled: Boolean(parsed.keyReverseEnabled),
                 theme: parsed.theme === 'cyber' ? 'cyber' : 'pixel',
                 hotkeys: { ...defs.hotkeys, ...(parsed.hotkeys || {}) },
                 actions: { ...defs.actions, ...(parsed.actions || {}) }
@@ -409,7 +422,7 @@
     const autoMtUi = makeToggleRow('Auto MT', 'Disabled');
     const autoStUi = makeToggleRow('Auto ST', 'Disabled');
     const autoBuffUi = makeToggleRow('Skills Buff', 'Ready');
-    const autoMaPotUi = makeToggleRow('MA/ATK Pot', 'Disabled');
+    const autoMaPotUi = makeToggleRow('MA/WA Pot', 'Disabled');
     const autoFishingUi = makeToggleRow('FM Fishing', 'Disabled');
 
     const echoRow = document.createElement('div');
@@ -464,12 +477,12 @@
     featureContainer.style.cssText = 'display:flex;flex-direction:column;gap:4px;position:relative;';
     bodyWrap.appendChild(featureContainer);
 
-    // The f4 slot shows Auto Buff Me when it is enabled in config, otherwise the MA/ATK pot
+    // The f4 slot shows Auto Buff Me when it is enabled in config, otherwise the MA/WA pot
     const featureRowMap = {
         f1: { row: autoMtUi.row },
         f2: { row: autoStUi.row },
         f3: { row: autoBuffUi.row },
-        f4: { get row() { return cfg.autoBuffMeEnabled ? buffMeRow : autoMaPotUi.row; } },
+        f4: { get row() { if (cfg.keyReverseEnabled) return reverseUi.row; return cfg.autoBuffMeEnabled ? buffMeRow : autoMaPotUi.row; } },
         f5: { row: autoFishingUi.row },
         echo: { row: echoRow }
     };
@@ -484,8 +497,6 @@
             }
         });
     }
-
-    renderFeatureRows();
 
     let rowReorderDrag = null;
     let suppressRowClick = false;
@@ -736,7 +747,7 @@
     addBindRow(configPanel, 'Toggle Auto MT', 'hotkeys', 'f1');
     addBindRow(configPanel, 'Toggle Auto ST', 'hotkeys', 'f2');
     addBindRow(configPanel, 'Run Skills Buff', 'hotkeys', 'f3');
-    const f4BindRow = addBindRow(configPanel, 'Toggle MA/ATK Pot', 'hotkeys', 'f4');
+    const f4BindRow = addBindRow(configPanel, 'Toggle MA/WA Pot', 'hotkeys', 'f4');
     addBindRow(configPanel, 'Toggle FM Fishing', 'hotkeys', 'f5');
     addBindRow(configPanel, 'Toggle Solo Grind', 'hotkeys', 'f6');
     addBindRow(configPanel, 'Toggle Echo Buff', 'hotkeys', 'f7');
@@ -865,10 +876,10 @@
         saveConfig(cfg);
     });
 
-    addBindRow(configPanel, 'MA/ATK Pot Key', 'actions', 'maPotKey');
+    addBindRow(configPanel, 'MA/WA Pot Key', 'actions', 'maPotKey');
     const maPotCooldownRowObj = addNumberRow(
         configPanel,
-        'MA/ATK Pot CD (Min)',
+        'MA/WA Pot CD (Min)',
         0.1,
         240,
         1,
@@ -914,6 +925,18 @@
     autoBuffMeCfgRow.appendChild(autoBuffMeCfgLbl);
     autoBuffMeCfgRow.appendChild(autoBuffMeCfgBadge);
     configPanel.appendChild(autoBuffMeCfgRow);
+
+    const moveSectionLabel = document.createElement('div');
+    moveSectionLabel.textContent = 'MOVEMENT FIX';
+    moveSectionLabel.className = 'km-sec';
+    moveSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#FCEE09;letter-spacing:0.4px;margin-top:3px;';
+    configPanel.appendChild(moveSectionLabel);
+
+    const reverseCfg = makeToggleRow('Key Reverse', 'Off');
+    configPanel.appendChild(reverseCfg.row);
+    const reverseBindRow = addBindRow(configPanel, 'Toggle Key Reverse', 'hotkeys', 'f8');
+    const jumpBindRow = addBindRow(configPanel, 'Jump Key', 'actions', 'jumpKey');
+    const reverseUi = makeToggleRow('Key Reverse', 'Off');
 
     const themeSectionLabel = document.createElement('div');
     themeSectionLabel.textContent = 'THEME';
@@ -1073,6 +1096,7 @@
 #km-cfg .km-row button,#km-cfg .km-row input[inputmode]{width:auto!important;min-width:56px!important;background:#fff!important;border:2px solid #181622!important;box-shadow:0 2px 0 #181622!important;font-weight:700!important}
 #km-cfg .km-row input[inputmode]{width:56px!important}
 #km-cfg .km-row button[data-listening]{background:#232030!important;color:#4ADE80!important}
+#km-cfg [data-km]+.km-row{margin-top:0;border-top-width:2px!important}
 #km-cfg input[type=checkbox]{accent-color:#22C55E!important}
 #km-cfg [data-km]{background:#232030!important;border:2px solid #181622!important;padding:6px 9px!important}
 #km-cfg [data-km] *{color:#fff!important;font-size:9.5px!important;font-weight:700!important}
@@ -1131,7 +1155,7 @@
     const cyberCfgOrder = [...configPanel.children];
     function pixelCfgOrder() {
         const list = [...cyberCfgOrder];
-        const cmd = list.splice(list.indexOf(cmdSectionLabel), 2);
+        const cmd = list.splice(list.indexOf(cmdSectionLabel), 6); // Auto Command + Movement Fix
         list.splice(list.indexOf(hkSectionLabel), 0, ...cmd);
         const first = list.indexOf(buff2Row) - 1; // the Buff 1 row
         const buffs = list.splice(first, list.indexOf(delay2To3RowObj.row) - first + 1);
@@ -1238,18 +1262,20 @@
             [autoMtUi.left, 'Auto MT', 'f1'],
             [autoStUi.left, 'Auto ST', 'f2'],
             [autoBuffUi.left, 'Skills Buff', 'f3'],
-            [autoMaPotUi.left, 'MA/ATK Pot', 'f4'],
+            [autoMaPotUi.left, 'MA/WA Pot', 'f4'],
             [buffMeLabelText, 'Buffme', 'f4'],
             [autoFishingUi.left, 'FM Fishing', 'f5'],
             [soloUi.left, 'Solo Grind', 'f6'],
-            [echoLabelText, 'Echo Buff', 'f7']
+            [echoLabelText, 'Echo Buff', 'f7'],
+            [reverseUi.left, 'Key Reverse', 'f8']
         ];
         rows.forEach(([el, text, hk]) => {
             el.textContent = text;
             el.dataset.key = formatKeyLabel(cfg.hotkeys[hk]);
         });
 
-        f4BindRow.lbl.textContent = cfg.autoBuffMeEnabled ? 'Toggle Buffme' : 'Toggle MA/ATK Pot';
+        setBadgeState(reverseCfg.badge, Boolean(cfg.keyReverseEnabled), cfg.keyReverseEnabled ? 'Enabled' : 'Disabled');
+        f4BindRow.lbl.textContent = cfg.autoBuffMeEnabled ? 'Toggle Buffme' : 'Toggle MA/WA Pot';
         setBadgeState(autoBuffMeCfgBadge, Boolean(cfg.autoBuffMeEnabled), cfg.autoBuffMeEnabled ? 'Enabled' : 'Disabled');
 
         bindingButtons.forEach((item) => {
@@ -1295,6 +1321,7 @@
             autoFishingRunning ||
             buffEchoEnabled ||
             buffMeActive ||
+            reverseActive ||
             relayMode !== 'off';
         dot.style.background = anyActive ? '#34d399' : '#f43f5e';
         dot.style.boxShadow = anyActive
@@ -1655,7 +1682,8 @@
         soloUi.row,
         relayUi.row,
         echoRow,
-        buffMeRow
+        buffMeRow,
+        reverseUi.row
     ];
     hud.addEventListener('mousedown', (e) => {
         if (
@@ -2341,11 +2369,105 @@
         syncHeaderDot();
     }
 
+    // --- Key Reverse: undoes the game's inverted arrows ---
+    // Left<->Right and Up<->Down are swapped. Jump on its own is sent as Down + Jump.
+    let reverseActive = false;
+    let injectedDown = false;
+    const sentKeys = new Map(); // physical key code -> { spec actually sent, target }
+    const ARROWS = {
+        ArrowLeft: makeKeySpec('ArrowRight', 'ArrowRight', 39),
+        ArrowRight: makeKeySpec('ArrowLeft', 'ArrowLeft', 37),
+        ArrowUp: makeKeySpec('ArrowDown', 'ArrowDown', 40),
+        ArrowDown: makeKeySpec('ArrowUp', 'ArrowUp', 38)
+    };
+    const DOWN_SPEC = ARROWS.ArrowUp;
+
+    function sendKey(type, spec, target, source = {}) {
+        target.dispatchEvent(new KeyboardEvent(type, {
+            key: spec.key,
+            code: spec.code,
+            keyCode: spec.keyCode,
+            which: spec.keyCode,
+            location: spec.key === source.key ? source.location : 0,
+            altKey: Boolean(source.altKey),
+            ctrlKey: Boolean(source.ctrlKey),
+            shiftKey: Boolean(source.shiftKey),
+            repeat: Boolean(source.repeat),
+            bubbles: true,
+            cancelable: true,
+            composed: true
+        }));
+    }
+
+    function releaseReversedKeys() {
+        sentKeys.forEach(({ spec, target }) => sendKey('keyup', spec, target));
+        sentKeys.clear();
+        if (injectedDown) sendKey('keyup', DOWN_SPEC, getKeyTarget());
+        injectedDown = false;
+    }
+
+    function setKeyReverse(active) {
+        reverseActive = Boolean(active) && Boolean(cfg.keyReverseEnabled);
+        if (!reverseActive) releaseReversedKeys();
+        setBadgeState(reverseUi.badge, reverseActive, reverseActive ? 'On' : 'Disabled');
+        syncHeaderDot();
+    }
+
+    keyInterceptor = (e) => {
+        if (!e.isTrusted) return; // our own dispatched keys pass straight through
+        const held = sentKeys.get(e.code);
+
+        if (e.type === 'keyup') {
+            if (!held) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            sentKeys.delete(e.code);
+            sendKey('keyup', held.spec, held.target, e);
+            if (injectedDown && held.isJump) {
+                sendKey('keyup', DOWN_SPEC, held.target);
+                injectedDown = false;
+            }
+            return;
+        }
+
+        const t = e.target;
+        const typing = t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
+        if (!reverseActive || listeningBinding || typing || e.metaKey) return;
+
+        const isJump = matchesBinding(e, cfg.actions.jumpKey);
+        const spec = isJump ? cfg.actions.jumpKey : ARROWS[e.key];
+        if (!spec) return;
+
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        // The Arrow Up pause still follows the key you physically press
+        if (e.key === 'ArrowUp' && !e.repeat) pauseHolding();
+
+        if (isJump) {
+            const vertical = sentKeys.has('ArrowUp') || sentKeys.has('ArrowDown');
+            if (!e.repeat && !vertical && !injectedDown) {
+                sendKey('keydown', DOWN_SPEC, t);
+                injectedDown = true;
+            }
+        } else if (injectedDown && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+            // A real vertical arrow takes over from the Down we added
+            if (spec.key !== 'ArrowDown') sendKey('keyup', DOWN_SPEC, t);
+            injectedDown = false;
+        }
+
+        sentKeys.set(e.code, { spec, target: t, isJump });
+        sendKey('keydown', spec, t, e);
+    };
+
+    window.addEventListener('blur', releaseReversedKeys);
+
     function syncAutoBuffMeVisibility() {
         const on = Boolean(cfg.autoBuffMeEnabled);
+        const reverse = Boolean(cfg.keyReverseEnabled);
         // Stop whichever feature is about to be hidden
-        if (on && autoMaPotRunning) stopAutoMaPot();
+        if ((on || reverse) && autoMaPotRunning) stopAutoMaPot();
         if (!on && buffMeActive) setBuffMeActive(false);
+        if (!reverse && reverseActive) setKeyReverse(false);
         renderFeatureRows();
         refreshConfigLabels();
     }
@@ -2353,6 +2475,7 @@
     autoBuffMeCfgRow.addEventListener('click', (e) => {
         e.stopPropagation();
         cfg.autoBuffMeEnabled = !cfg.autoBuffMeEnabled;
+        if (cfg.autoBuffMeEnabled) cfg.keyReverseEnabled = false;
         saveConfig(cfg);
         syncAutoBuffMeVisibility();
     });
@@ -2364,7 +2487,17 @@
 
     attachFeatureDragHandlers('f4', buffMeRow, () => setBuffMeActive(!buffMeActive), (t) => t === buffMeCheckbox);
 
-    // Theme both f4 rows, including the one that is not on screen
+    reverseCfg.row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        cfg.keyReverseEnabled = !cfg.keyReverseEnabled;
+        if (cfg.keyReverseEnabled) cfg.autoBuffMeEnabled = false;
+        saveConfig(cfg);
+        syncAutoBuffMeVisibility();
+    });
+    attachFeatureDragHandlers('f4', reverseUi.row, () => setKeyReverse(!reverseActive));
+    setBadgeState(reverseUi.badge, false, 'Disabled');
+
+    // Theme all f4 rows, including the ones that are not on screen
     setBadgeState(autoMaPotUi.badge, false, 'Disabled');
     setBadgeState(buffMeBadge, false, 'Disabled');
     syncAutoBuffMeVisibility();
@@ -2928,7 +3061,10 @@
         } else if (matchesBinding(e, cfg.hotkeys.f3)) {
             e.preventDefault();
             triggerAutoBuffF3();
-        } else if (matchesBinding(e, cfg.hotkeys.f4)) {
+        } else if (cfg.keyReverseEnabled && matchesBinding(e, cfg.hotkeys.f8)) {
+            e.preventDefault();
+            setKeyReverse(!reverseActive);
+        } else if (!cfg.keyReverseEnabled && matchesBinding(e, cfg.hotkeys.f4)) {
             e.preventDefault();
             if (cfg.autoBuffMeEnabled) setBuffMeActive(!buffMeActive);
             else toggleAutoMaPotF4();
@@ -2951,4 +3087,8 @@
     });
     applyRelayMode(relayMode);
     refreshConfigLabels();
+    }
+
+    if (document.body) startHelper();
+    else document.addEventListener('DOMContentLoaded', startHelper, { once: true });
 })();
