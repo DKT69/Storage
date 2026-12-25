@@ -1,9 +1,11 @@
 // ==UserScript==
-// @name         KuroMarket Helper v5.1
+// @name         KuroMarket Helper v5.2
 // @namespace    http://tampermonkey.net/
-// @version      5.1
-// @description  KuroMarket Helper v5.1
+// @version      5.2
+// @description  KuroMarket Helper v5.2: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
 // @match        https://playkuro.com/market*
+// @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
+// @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @run-at       document-idle
 // @grant        none
 // ==/UserScript==
@@ -1866,7 +1868,8 @@
         ? itemCell.parentElement
         : itemCell) || row;
 
-    if (!scrollHtml && !gemHtml) {
+    // Every real listing gets the banner; skip rows such as "no results" messages.
+    if (!row.querySelector('.kfm-item, .kfm-item__name')) {
       existingCards.forEach((el) => el.remove());
       return;
     }
@@ -1906,11 +1909,11 @@
         ? `<div style="border-top:1px solid ${UI.border};margin:10px 0;"></div>`
         : '';
 
-    const bodyHtml = `
+    const bodyHtml = scrollHtml || gemHtml ? `
       <div style="padding:10px 14px 12px;">
         ${scrollHtml}${divider}${gemHtml}
       </div>
-    `;
+    ` : '';
 
     const combinedHtml = `${bannerHtml}${bodyHtml}`;
     if (badge.innerHTML !== combinedHtml) {
@@ -2062,7 +2065,7 @@
 
     panel.innerHTML = `
       <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;color:${UI.headerText};">
-        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v5.1</span>
+        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v5.2</span>
         <div style="display:flex;align-items:center;gap:4px;">
           <button id="tm-mode-btn" type="button" title="Switch to Black background" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">☾</button>
           <button id="tm-theme-btn" type="button" title="Switch accent color" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${PALETTES[currentThemeName].icon}</button>
