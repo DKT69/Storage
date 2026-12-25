@@ -2,10 +2,8 @@
 // @name         KuroMarket Helper v5.1
 // @namespace    http://tampermonkey.net/
 // @version      5.1
-// @description  KuroMarket Helper v5.1: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
+// @description  KuroMarket Helper v5.1
 // @match        https://playkuro.com/market*
-// @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
-// @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @run-at       document-idle
 // @grant        none
 // ==/UserScript==
