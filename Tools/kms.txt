@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KuroMS Helper
 // @nameKuroMS Helper
-// @version      5.5
+// @version      5.6
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -11,7 +11,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.5';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.6';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -48,8 +48,7 @@
     const ECHO_HOLD_PULSE_MS = 80;
     const DEFAULT_ECHO_COOLDOWN_MIN = 25;
 
-    // Auto Buff Me (@buffme): wait 5s -> send() -> wait 2s -> 1 hr cooldown
-    const BUFF_ME_INITIAL_WAIT_SEC = 5;
+    // Auto Buff Me (@buffme): send() -> wait 2s -> 1 hr cooldown
     const BUFF_ME_POST_SEND_WAIT_MS = 2000;
     const BUFF_ME_COOLDOWN_SEC = 60 * 60; // 1 hour
     const BUFF_ME_COMMAND_TEXT = '@buffme';
@@ -314,9 +313,7 @@
     // Auto Buff Me (@buffme) state
     let buffMeActive = false;
     let buffMeToken = 0;
-    let buffMeFails = 0;
     let buffMeRemainingSec = BUFF_ME_COOLDOWN_SEC;
-    let buffMeWaitTicker = null;
     let buffMeCooldownTicker = null;
     let buffMePostSendTimer = null;
 
@@ -2253,12 +2250,8 @@
         (target) => target === echoCheckbox
     );
 
-    // --- Auto Buff Me (@buffme): wait 5s -> buffMeSendSequence() -> wait 2s -> 1 hr cooldown ---
+    // --- Auto Buff Me (@buffme): buffMeSendSequence() -> wait 2s -> 1 hr cooldown ---
     function clearBuffMeTimers() {
-        if (buffMeWaitTicker) {
-            clearInterval(buffMeWaitTicker);
-            buffMeWaitTicker = null;
-        }
         if (buffMeCooldownTicker) {
             clearInterval(buffMeCooldownTicker);
             buffMeCooldownTicker = null;
@@ -2310,21 +2303,11 @@
         if (!buffMeActive || token !== buffMeToken) return;
 
         if (!sent) {
-            // Could not type the command: retry soon instead of waiting an hour
-            buffMeFails++;
-            if (buffMeFails >= 3) {
-                setBuffMeActive(false);
-                setBadgeState(buffMeBadge, false, 'No chat');
-                return;
-            }
-            setBadgeState(buffMeBadge, true, 'Retry 30s');
-            buffMePostSendTimer = setTimeout(() => {
-                buffMePostSendTimer = null;
-                runBuffMeSequence(token);
-            }, 30000);
+            // Could not type the command: switch off straight away
+            setBuffMeActive(false);
+            setBadgeState(buffMeBadge, false, 'No chat');
             return;
         }
-        buffMeFails = 0;
 
         setBadgeState(buffMeBadge, true, 'Wait 2s');
         buffMePostSendTimer = setTimeout(() => {
@@ -2337,31 +2320,12 @@
     function runBuffMeSequence(token) {
         if (!buffMeActive || token !== buffMeToken) return;
         clearBuffMeTimers();
-
-        let waitLeft = BUFF_ME_INITIAL_WAIT_SEC;
-        setBadgeState(buffMeBadge, true, `Wait ${waitLeft}s`);
-
-        buffMeWaitTicker = setInterval(() => {
-            if (!buffMeActive || token !== buffMeToken) {
-                clearInterval(buffMeWaitTicker);
-                buffMeWaitTicker = null;
-                return;
-            }
-            waitLeft--;
-            if (waitLeft <= 0) {
-                clearInterval(buffMeWaitTicker);
-                buffMeWaitTicker = null;
-                executeBuffMeCommand(token);
-                return;
-            }
-            setBadgeState(buffMeBadge, true, `Wait ${waitLeft}s`);
-        }, 1000);
+        executeBuffMeCommand(token);
     }
 
     function setBuffMeActive(active) {
         const next = Boolean(active) && Boolean(cfg.autoBuffMeEnabled);
         buffMeToken++;
-        buffMeFails = 0;
         const currentToken = buffMeToken;
         buffMeActive = next;
         buffMeCheckbox.checked = next;
