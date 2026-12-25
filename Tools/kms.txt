@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KuroMS Helper
 // @nameKuroMS Helper
-// @version      5.2
+// @version      5.3
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -11,7 +11,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.2';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.3';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -1740,6 +1740,37 @@
         return typed;
     }
 
+    // --- Double-tap Arrow Up pauses Auto MT / Auto ST for a moment ---
+    const DOUBLE_TAP_MS = 400;
+    const HOLD_PAUSE_MS = 1000;
+    let holdPaused = false;
+    let holdPauseTimer = null;
+    let lastArrowUpAt = 0;
+
+    function pauseHolding() {
+        if (!autoMtRunning && !autoStRunning) return;
+        if (holdPauseTimer) clearTimeout(holdPauseTimer);
+        holdPaused = true;
+        const held = () => [
+            [autoMtRunning, activeMtSpec, autoMtUi.badge],
+            [autoStRunning, activeStSpec, autoStUi.badge]
+        ].filter(([running, spec]) => running && spec);
+        held().forEach(([, spec, badge]) => {
+            dispatchKeySpec('keyup', spec, false);
+            setBadgeState(badge, true, 'Paused');
+        });
+        holdPauseTimer = setTimeout(() => {
+            holdPauseTimer = null;
+            holdPaused = false;
+            // Only resume what is still switched on
+            held().forEach(([, spec, badge]) => {
+                dispatchKeySpec('keydown', spec, false);
+                if (Number(spec.charCode) > 0) dispatchKeySpec('keypress', spec, false);
+                setBadgeState(badge, true);
+            });
+        }, HOLD_PAUSE_MS);
+    }
+
     function startHoldingSpec(spec, getActiveFlag, setTimer, setDownSpec) {
         if (!spec || !spec.key) return;
         setDownSpec(spec);
@@ -1748,7 +1779,7 @@
             dispatchKeySpec('keypress', spec, false);
         }
         const intervalId = setInterval(() => {
-            if (!getActiveFlag() || chatBusy) return;
+            if (!getActiveFlag() || chatBusy || holdPaused) return;
             dispatchKeySpec('keydown', spec, true);
         }, HOLD_X_PULSE_MS);
         setTimer(intervalId);
@@ -2873,6 +2904,17 @@
 
         if ((e.ctrlKey && e.key !== 'Control') || (e.altKey && e.key !== 'Alt') || (e.metaKey && e.key !== 'Meta')) {
             return;
+        }
+
+        if (e.key === 'ArrowUp') {
+            const now = Date.now();
+            if (now - lastArrowUpAt <= DOUBLE_TAP_MS) {
+                lastArrowUpAt = 0;
+                pauseHolding();
+            } else {
+                lastArrowUpAt = now;
+            }
+            // no return or preventDefault: the game still gets the arrow key
         }
 
         if (matchesBinding(e, cfg.hotkeys.f1)) {
