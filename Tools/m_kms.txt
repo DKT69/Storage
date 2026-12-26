@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMarket Helper v5.4
+// @name         KuroMarket Helper v5.5
 // @namespace    http://tampermonkey.net/
-// @version      5.4
-// @description  KuroMarket Helper v5.4: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
+// @version      5.5
+// @description  KuroMarket Helper v5.5: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1154,7 +1154,7 @@
       (fallbackData && fallbackData.name) ||
       '';
 
-    const bannerText = `${chLabel} ➜ ${fmLabel} ➜ ${(seller || itemName || 'ITEM').toUpperCase()}`;
+    const bannerText = `${chLabel} ➔ ${fmLabel} ➔ ${(seller || itemName || 'ITEM').toUpperCase()}`;
     return { bannerText };
   }
 
@@ -1395,7 +1395,7 @@
     const orderedSockets = sortSocketsCustom(sockets);
 
     const summaryHtml = summary
-      ? `<div style="color:${UI.emerald};font-weight:700;font-size:12px;text-align:center;padding-bottom:5px;margin-bottom:5px;border-bottom:1px solid ${UI.border};">${escapeHtml(shortGemSummary(summary))}</div>`
+      ? `<div style="color:${UI.emerald};font-weight:700;font-size:12px;text-align:center;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid ${UI.border};">${escapeHtml(shortGemSummary(summary))}</div>`
       : '';
 
     const socketsHtml = orderedSockets
@@ -1408,7 +1408,7 @@
         const groupedStats = formatGroupedSocketStats(sock.stats || '');
         const stats = escapeHtml(groupedStats);
         return `
-          <div style="margin-top:5px;text-align:center;">
+          <div style="margin-top:8px;text-align:left;white-space:nowrap;">
             <div style="color:${UI.text};font-weight:700;font-size:12.5px;line-height:1.35;">${label}</div>
             ${stats ? `<div style="color:${UI.gemStat};font-weight:700;font-size:12px;line-height:1.4;margin-top:1px;">${stats}</div>` : ''}
           </div>
@@ -1933,7 +1933,7 @@
         : '';
 
     const bodyHtml = scrollHtml || gemHtml ? `
-      <div style="padding:6px 10px 8px;text-align:center;">
+      <div style="padding:8px 12px 10px;">
         ${scrollHtml}${divider}${gemHtml}
       </div>
     ` : '';
@@ -2088,7 +2088,7 @@
 
     panel.innerHTML = `
       <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;color:${UI.headerText};">
-        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v5.4</span>
+        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v5.5</span>
         <div style="display:flex;align-items:center;gap:4px;">
           <button id="tm-mode-btn" type="button" title="Switch to Black background" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">☾</button>
           <button id="tm-theme-btn" type="button" title="Switch accent color" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${PALETTES[currentThemeName].icon}</button>
