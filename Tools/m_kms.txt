@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         KuroMarket Helper v5.5
+// @name         KuroMarket Helper v5.6
 // @namespace    http://tampermonkey.net/
-// @version      5.5
-// @description  KuroMarket Helper v5.5: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
+// @version      5.6
+// @description  KuroMarket Helper v5.6: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1922,7 +1922,7 @@
     ].join('');
 
     const bannerHtml = `
-      <div style="background:${UI.bannerGrad};color:#ffffff;font-weight:800;font-size:13px;letter-spacing:0.4px;padding:5px 8px;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,0.35);">
+      <div style="background:${UI.bannerGrad};color:#ffffff;font-weight:800;font-size:11.5px;line-height:1.3;letter-spacing:0.3px;padding:2px 8px;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,0.35);">
         ${escapeHtml(bannerText)}
       </div>
     `;
@@ -2088,7 +2088,7 @@
 
     panel.innerHTML = `
       <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;color:${UI.headerText};">
-        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v5.5</span>
+        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v5.6</span>
         <div style="display:flex;align-items:center;gap:4px;">
           <button id="tm-mode-btn" type="button" title="Switch to Black background" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">☾</button>
           <button id="tm-theme-btn" type="button" title="Switch accent color" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${PALETTES[currentThemeName].icon}</button>
