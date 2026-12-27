@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMarket Helper Pro v6.0
+// @name         KuroMarket Helper Pro v6.2
 // @namespace    http://tampermonkey.net/
-// @version      6.0
+// @version      6.2
 // @description  Market listings, favorites, cheapest-seller planner and CH/FM gem cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1056,6 +1056,9 @@
     readStore(UI_KEY)
   );
 
+  // One-time reset of stat values carried over from the old helper.
+  if (prefs.saved !== 6.1) Object.assign(prefs, { val1: '', val2: '', saved: 6.1 });
+
   let listings = [];
   let hasData = false;
   let selected = new Set(); // listing ids, in the order they were picked
@@ -1155,7 +1158,7 @@
   function visibleListings() {
     const min1 = Number(prefs.val1) || 0;
     const min2 = Number(prefs.val2) || 0;
-    const has = (l, stat, min) => !min || l.stats.some((s) => statLabel(s.stat) === stat && Number(s.value) >= min);
+    const has = (l, stat, min) => !min || !l.stats.length || l.stats.some((s) => statLabel(s.stat) === stat && Number(s.value) >= min);
     return listings
       .filter((l) => l.name === prefs.item && has(l, prefs.stat1, min1) && has(l, prefs.stat2, min2))
       .filter((l) => !prefs.ignoreSmall || l.qty > 10)
@@ -1360,6 +1363,12 @@ ${P} .fav .name{flex:1;text-align:left}
 ${P} footer{background:var(--low);border-top:1px solid var(--edge)}
 ${P} footer .split{border-top:0}
 ${P} footer .split>div{padding:4px}
+${P} #tm-rows{overflow-y:auto;scrollbar-width:thin;scrollbar-color:${UI.scrollThumb} transparent}
+${P} footer{flex-shrink:0}
+${P} footer .split>div{padding:8px}
+${P} footer small{display:block;font-size:13px}
+${P} #tm-avg,${P} #tm-total{display:flex;align-items:center;justify-content:center;gap:6px;font:700 18px/24px 'Space Grotesk',system-ui,sans-serif}
+${P} footer img{width:18px;height:18px;object-fit:contain}
 ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size:12px;text-align:center}
 `;
     $('tm-mode-btn').textContent = dark ? '☀' : '☾';
@@ -1379,7 +1388,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     panel.id = 'tm-kfm-filter-menu';
     panel.innerHTML = `
 <header id="tm-kfm-drag-handle">
-  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v6.0</span></div>
+  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v6.2</span></div>
   <div class="row-flex"><button type="button" id="tm-mode-btn" title="Black / white"></button><button type="button" id="tm-theme-btn"></button><button type="button" id="tm-collapse-btn" title="Collapse"></button></div>
 </header>
 <main id="tm-kfm-body">
@@ -1460,6 +1469,13 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
       else if (el.id === 'tm-apply') {
         autoSelect();
         if (!Number(prefs.qty)) flash('Type a QTY first.');
+        save();
+        render();
+        // On short screens the rows are below the fold, so bring them into view.
+        const main = $('tm-kfm-body');
+        const head = $('tm-count').parentElement;
+        main.scrollTop += head.getBoundingClientRect().top - main.getBoundingClientRect().top;
+        return;
       } else if (el.id === 'tm-list-reset') {
         prefs.qty = $('tm-qty').value = '';
         selected = new Set();
@@ -1514,6 +1530,24 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     });
   }
 
+  function emptyReason() {
+    if (!hasData) return 'Press Search to load listings.';
+    const all = listings.filter((l) => l.name === prefs.item).length;
+    if (!all) return 'This item is not in the latest search. Choose another or search again.';
+    return `${all} seller(s) hidden by your stat filters or Ignore 1-10 QTY. Set the stats to Any or untick it.`;
+  }
+
+  // Show 5 sellers at a time; the rest scroll.
+  function fitRows(scrollTop) {
+    const list = $('tm-rows');
+    list.style.maxHeight = '';
+    const fifth = list.children[4];
+    if (fifth && list.children.length > 5 && fifth.offsetHeight) {
+      list.style.maxHeight = `${fifth.getBoundingClientRect().bottom - list.getBoundingClientRect().top}px`;
+    }
+    list.scrollTop = scrollTop;
+  }
+
   function render() {
     if (!$('tm-kfm-filter-menu')) return;
     $('tm-kfm-body').style.display = prefs.collapsed ? 'none' : '';
@@ -1545,6 +1579,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     buy.textContent = want ? `${fmt(Math.min(got, want))} / ${fmt(want)}` : '—';
     buy.className = `big ${want ? (got >= want ? 'ok' : 'bad') : ''}`;
     $('tm-count').textContent = `${rows.length} Seller Listing${rows.length === 1 ? '' : 's'}`;
+    const listTop = $('tm-rows').scrollTop;
     $('tm-rows').innerHTML =
       rows
         .map((l) => {
@@ -1555,12 +1590,14 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
 <div><div class="row-flex"><button type="button" class="link" data-open="${escapeHtml(l.id)}" title="Show in market table">↗</button><span>${escapeHtml(l.seller)}</span></div><span class="loc">CH${pad(l.ch)} FM${pad(l.fm)}</span>${stats}</div>
 <span>${fmt(l.qty)}${part}</span><span class="u">${fmt(l.unit)}</span><span class="gold">${fmt(pick ? pick.cost : l.bundles * l.price)}</span></div>`;
         })
-        .join('') || `<div style="padding:12px;border-top:1px solid var(--ln)"><small>${hasData ? 'No sellers match these filters.' : 'Press Search to load listings.'}</small></div>`;
+        .join('') || `<div style="padding:12px;border-top:1px solid var(--ln)"><small>${emptyReason()}</small></div>`;
+
+    fitRows(listTop);
 
     // Cost divided by items bought (partial bundles count in full).
     const cost = [...plan.values()].reduce((sum, p) => sum + p.cost, 0);
-    $('tm-total').textContent = got ? `♫ ${fmt(cost)} PP` : '—';
-    $('tm-avg').textContent = got ? `♫ ${fmt(cost / got)} PP` : '—';
+    $('tm-total').innerHTML = got ? `<img src="https://playkuro.com/game-assets/item/5676e1f9a8d7/4310000.png" alt="PP">${fmt(cost)} PP` : '—';
+    $('tm-avg').innerHTML = got ? `<img src="https://playkuro.com/game-assets/item/5676e1f9a8d7/4310000.png" alt="PP">${fmt(cost / got)} PP` : '—';
     tick();
   }
 
