@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMarket Helper Pro v6.4
+// @name         KuroMarket Helper Pro v6.5
 // @namespace    http://tampermonkey.net/
-// @version      6.4
+// @version      6.5
 // @description  Market listings, favorites, cheapest-seller planner and CH/FM gem cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1025,8 +1025,8 @@
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
 
-      const maxLeft = Math.max(0, window.innerWidth - panel.offsetWidth);
-      const maxTop = Math.max(0, window.innerHeight - panel.offsetHeight);
+      const maxLeft = Math.max(0, window.innerWidth - panel.getBoundingClientRect().width);
+      const maxTop = Math.max(0, window.innerHeight - panel.getBoundingClientRect().height);
 
       const nextLeft = Math.min(maxLeft, Math.max(0, origLeft + dx));
       const nextTop = Math.min(maxTop, Math.max(0, origTop + dy));
@@ -1373,6 +1373,7 @@ ${P} footer .split>div{padding:8px}
 ${P} footer small{display:block;font-size:13px}
 ${P} #tm-avg,${P} #tm-total{display:flex;align-items:center;justify-content:center;gap:6px;font:700 18px/24px 'Space Grotesk',system-ui,sans-serif}
 ${P} footer img{width:18px;height:18px;object-fit:contain}
+${P} #tm-resize{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;opacity:.8;background:linear-gradient(135deg,transparent 50%,var(--p) 50%,var(--p) 60%,transparent 60%,transparent 72%,var(--p) 72%,var(--p) 82%,transparent 82%)}
 ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size:12px;text-align:center}
 `;
     $('tm-mode-btn').textContent = dark ? '☀' : '☾';
@@ -1392,7 +1393,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     panel.id = 'tm-kfm-filter-menu';
     panel.innerHTML = `
 <header id="tm-kfm-drag-handle">
-  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v6.4</span></div>
+  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v6.5</span></div>
   <div class="row-flex"><button type="button" id="tm-mode-btn" title="Black / white"></button><button type="button" id="tm-theme-btn"></button><button type="button" id="tm-collapse-btn" title="Collapse"></button></div>
 </header>
 <main id="tm-kfm-body">
@@ -1434,10 +1435,58 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
       panel.style.top = `${Math.max(0, Math.min(prefs.pos.y, window.innerHeight - 60))}px`;
     }
     applyTheme();
+    setScale(panel, prefs.scale);
+    if (!prefs.pos) {
+      panel.style.right = 'auto';
+      panel.style.left = `${Math.max(0, window.innerWidth - panel.getBoundingClientRect().width - 16)}px`;
+    }
+    addResizeGrip(panel);
+    window.addEventListener('resize', () => setScale(panel, prefs.scale));
     makeDraggable(panel, $('tm-kfm-drag-handle'));
     bindPanel(panel);
     render();
     restartAuto();
+  }
+
+  // The whole panel scales, so text and buttons keep their proportions.
+  function setScale(panel, value) {
+    const scale = Math.min(1.5, Math.max(0.6, Number(value) || 1));
+    prefs.scale = scale;
+    panel.style.transformOrigin = 'top left';
+    panel.style.transform = `scale(${scale})`;
+    panel.style.maxHeight = `${(window.innerHeight - 24) / scale}px`;
+  }
+
+  function addResizeGrip(panel) {
+    const grip = document.createElement('div');
+    grip.id = 'tm-resize';
+    grip.title = 'Drag to resize, double-click for normal size';
+    panel.appendChild(grip);
+    grip.addEventListener('dblclick', () => {
+      setScale(panel, 1);
+      save();
+    });
+    grip.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const rect = panel.getBoundingClientRect();
+      const start = prefs.scale;
+      // Pin the top-left corner while the bottom-right one follows the mouse.
+      Object.assign(panel.style, { right: 'auto', left: `${rect.left}px`, top: `${rect.top}px` });
+      const move = (ev) => {
+        const x = (ev.clientX - e.clientX) / rect.width;
+        const y = (ev.clientY - e.clientY) / rect.height;
+        setScale(panel, start * (1 + (Math.abs(x) > Math.abs(y) ? x : y)));
+      };
+      const up = () => {
+        document.removeEventListener('mousemove', move);
+        document.removeEventListener('mouseup', up);
+        prefs.pos = { x: parseInt(panel.style.left, 10), y: parseInt(panel.style.top, 10) };
+        save();
+      };
+      document.addEventListener('mousemove', move);
+      document.addEventListener('mouseup', up);
+    });
   }
 
   function bindPanel(panel) {
@@ -1478,7 +1527,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
         // On short screens the rows are below the fold, so bring them into view.
         const main = $('tm-kfm-body');
         const head = $('tm-count').parentElement;
-        main.scrollTop += head.getBoundingClientRect().top - main.getBoundingClientRect().top;
+        main.scrollTop += (head.getBoundingClientRect().top - main.getBoundingClientRect().top) / prefs.scale;
         return;
       } else if (el.id === 'tm-list-reset') {
         prefs.qty = $('tm-qty').value = '';
@@ -1547,7 +1596,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     list.style.maxHeight = '';
     const fifth = list.children[4];
     if (fifth && list.children.length > 5 && fifth.offsetHeight) {
-      list.style.maxHeight = `${fifth.getBoundingClientRect().bottom - list.getBoundingClientRect().top}px`;
+      list.style.maxHeight = `${fifth.offsetTop + fifth.offsetHeight - list.offsetTop}px`;
     }
     list.scrollTop = scrollTop;
   }
