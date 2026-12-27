@@ -1,17 +1,18 @@
 // ==UserScript==
-// @name         KuroMarket Helper v5.6
+// @name         KuroMarket Helper Pro v6.0
 // @namespace    http://tampermonkey.net/
-// @version      5.6
-// @description  KuroMarket Helper v5.6: independent Black/White background switch + 4 accent themes (Ocean, Emerald, Slate, Sunset), 15px CH/FM banner, search autofill fix
+// @version      6.0
+// @description  Market listings, favorites, cheapest-seller planner and CH/FM gem cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
 // @downloadURL  https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
-// @run-at       document-idle
+// @run-at       document-start
 // @grant        none
 // ==/UserScript==
 
 (function () {
   'use strict';
+
 
   function isMarketPage() {
     return (
@@ -21,20 +22,6 @@
   }
 
   if (!isMarketPage()) return;
-
-  const STORAGE_KEY = 'tm_kfm_latest_search_v1';
-  const HISTORY_KEY = 'tm_kfm_search_history_v1';
-  const HISTORY_MAX = 5;
-  let defaultSortApplied = false;
-  const AUTO_REFRESH_MS = 60 * 1000;
-  const PP_LOGO_URL = 'https://playkuro.com/game-assets/item/5676e1f9a8d7/4310000.png';
-  const SEARCH_PLACEHOLDER = 'Item name or ID, e.g. Zakum Helmet';
-  const TOP_SEARCH_ITEMS = [
-    'Superior Chaos Scroll 1',
-    'Superior Chaos Scroll 2',
-    'Superior Chaos Scroll 3',
-    'Superior Chaos Scroll 4',
-  ];
 
   const THEME_ORDER = ['ocean', 'emerald', 'slate', 'sunset'];
 
@@ -337,10 +324,6 @@
     },
   };
 
-  let currentThemeName = 'ocean';
-  let currentBgMode = 'light';
-  let UI = PALETTES.ocean.light;
-
   const SOCKET_ORDER = [1, 3, 5, 2, 4];
 
   const SOCKET_RANGE_BY_NUM = {
@@ -363,11 +346,6 @@
   const TABLE_SELECTOR = 'table.kfm-table.kfm-results tbody tr, table tbody tr';
   const ITEM_SELECTOR = '.kfm-item.kfm-scs';
   const GEM_TRIGGER_SELECTOR = '[class*="gem"], [data-gems], button, span';
-  const SEARCH_INPUT_SELECTOR =
-    '#kfm-q, input[name="q"], form.kfm-search__body input[type="search"], form.kfm-search__body input[type="text"]';
-  const SEARCH_BTN_SELECTOR =
-    'form.kfm-search__body button[type="submit"], button.kfm-search__btn, section.kfm-search button[type="submit"]';
-
   const STAT_NAME_MAP = {
     WA: 'Weapon ATT',
     WATK: 'Weapon ATT',
@@ -389,34 +367,12 @@
     JUMP: 'Jump',
   };
 
-  const CANONICAL_FROM_UI = {
-    INT: 'INT',
-    STR: 'STR',
-    DEX: 'DEX',
-    LUK: 'LUK',
-    'Magic ATT': 'Magic ATT',
-    'Weapon ATT': 'Weapon ATT',
-  };
-
-  let observer = null;
-  let timer = null;
-  let matchedEntries = [];
-  let matchCursor = -1;
-  let lastFilterSignature = '';
-  let sortOrder = 'asc';
-  let autoRefreshEnabled = false;
-  let isCollapsed = false;
-  let autoRefreshTimer = null;
-  let countdownTimer = null;
-  let nextRefreshAt = 0;
-
+  let UI = PALETTES.ocean.dark;
   const rowStatsMap = new WeakMap();
   const rowGemCacheMap = new WeakMap();
-  let activeGemRow = null;
   const rowKeyMap = new WeakMap();
-  let listScrollTop = 0;
+  let activeGemRow = null;
 
-  // React can reuse a row for another listing, so forget old data when the row changes.
   function resetRowIfChanged(row, data) {
     const copy = row.cloneNode(true);
     copy.querySelectorAll('.tm-kfm-card').forEach((el) => el.remove());
@@ -447,291 +403,6 @@
       .replace(/"/g, '&quot;');
   }
 
-  function injectHelperStyles() {
-    let styleEl = document.getElementById('tm-kfm-theme-style');
-    if (!styleEl) {
-      styleEl = document.createElement('style');
-      styleEl.id = 'tm-kfm-theme-style';
-      document.head.appendChild(styleEl);
-    }
-    const isLight = currentBgMode === 'light';
-    styleEl.textContent = `
-      #tm-kfm-filter-menu {
-        color-scheme: ${isLight ? 'light' : 'dark'};
-      }
-      #tm-panel-search {
-        color: ${UI.text} !important;
-        caret-color: ${UI.sky} !important;
-        background: transparent !important;
-      }
-      #tm-panel-search:-webkit-autofill,
-      #tm-panel-search:-webkit-autofill:hover,
-      #tm-panel-search:-webkit-autofill:focus,
-      #tm-panel-search:-webkit-autofill:active {
-        -webkit-text-fill-color: ${UI.text} !important;
-        -webkit-box-shadow: 0 0 0 1000px ${UI.autofillBg} inset !important;
-        box-shadow: 0 0 0 1000px ${UI.autofillBg} inset !important;
-        transition: background-color 99999s ease-out 0s;
-      }
-      #tm-panel-search::-webkit-search-cancel-button {
-        -webkit-appearance: none;
-        appearance: none;
-        width: 14px;
-        height: 14px;
-        cursor: pointer;
-        opacity: 0.8;
-        background: ${isLight ? '#000000' : '#e2e8f0'};
-        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='black' d='M4.2 3.1 8 6.9l3.8-3.8 1.1 1.1L9.1 8l3.8 3.8-1.1 1.1L8 9.1l-3.8 3.8-1.1-1.1L6.9 8 3.1 4.2z'/%3E%3C/svg%3E") center / contain no-repeat;
-        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='black' d='M4.2 3.1 8 6.9l3.8-3.8 1.1 1.1L9.1 8l3.8 3.8-1.1 1.1L8 9.1l-3.8 3.8-1.1-1.1L6.9 8 3.1 4.2z'/%3E%3C/svg%3E") center / contain no-repeat;
-      }
-      #tm-panel-search::placeholder {
-        color: ${isLight ? '#000000' : '#64748b'};
-        opacity: 1;
-      }
-      #tm-stat1-val::placeholder, #tm-stat2-val::placeholder {
-        color: ${isLight ? '#000000' : '#64748b'};
-      }
-      #tm-matches-list::-webkit-scrollbar {
-        width: 6px;
-      }
-      #tm-matches-list::-webkit-scrollbar-track {
-        background: transparent;
-      }
-      #tm-matches-list::-webkit-scrollbar-thumb {
-        background: ${UI.scrollThumb};
-        border-radius: 999px;
-      }
-    `;
-  }
-
-  function applyTheme(themeName, bgMode = currentBgMode, shouldSave = true) {
-    currentThemeName = PALETTES[themeName] ? themeName : 'ocean';
-    currentBgMode = bgMode === 'dark' ? 'dark' : 'light';
-    UI = PALETTES[currentThemeName][currentBgMode];
-    injectHelperStyles();
-
-    const panel = document.getElementById('tm-kfm-filter-menu');
-    const handle = document.getElementById('tm-kfm-drag-handle');
-    const titleSpan = handle ? handle.querySelector('span') : null;
-    const modeBtn = document.getElementById('tm-mode-btn');
-    const themeBtn = document.getElementById('tm-theme-btn');
-    const collapseBtn = document.getElementById('tm-collapse-btn');
-    const searchWrap = document.getElementById('tm-search-box-wrap');
-    const searchIcon = searchWrap ? searchWrap.querySelector('i') : null;
-    const panelSearch = document.getElementById('tm-panel-search');
-    const searchBtn = document.getElementById('tm-search-again-btn');
-    const clearBtn = document.getElementById('tm-clear-btn');
-    const autoLabel = document.getElementById('tm-auto-refresh-label');
-    const autoChk = document.getElementById('tm-auto-refresh-chk');
-    const autoCountdown = document.getElementById('tm-auto-countdown');
-    const topSearchBox = document.getElementById('tm-top-search-box');
-    const topSearchTitle = document.getElementById('tm-top-search-title');
-    const totalBox = document.getElementById('tm-total-box');
-    const totalLabel = document.getElementById('tm-total-label');
-    const totalVal = document.getElementById('tm-match-total');
-    const matchesSection = document.getElementById('tm-matches-section');
-    const matchesHeader = document.getElementById('tm-matches-header');
-    const listTitle = document.getElementById('tm-list-title');
-    const sortBtn = document.getElementById('tm-price-sort-btn');
-    const matchesList = document.getElementById('tm-matches-list');
-
-    if (panel) {
-      panel.style.background = UI.panelBg;
-      panel.style.borderColor = UI.borderStrong;
-      panel.style.boxShadow = UI.panelAura;
-      panel.style.color = UI.text;
-    }
-
-    if (handle) {
-      handle.style.background = UI.headerBg;
-      handle.style.borderBottom = isCollapsed ? 'none' : `1px solid ${UI.border}`;
-      handle.style.color = UI.headerText;
-    }
-
-    if (titleSpan) {
-      titleSpan.style.textShadow = UI.headerGlow;
-    }
-
-    if (modeBtn) {
-      modeBtn.textContent = currentBgMode === 'light' ? '☾' : '☀';
-      modeBtn.title =
-        currentBgMode === 'light' ? 'Switch to Black background' : 'Switch to White background';
-      modeBtn.style.background = UI.inputBg;
-      modeBtn.style.color = UI.muted;
-      modeBtn.style.borderColor = UI.borderStrong;
-    }
-
-    if (themeBtn) {
-      const palette = PALETTES[currentThemeName];
-      const nextPalette = PALETTES[getNextThemeName(currentThemeName)];
-      themeBtn.textContent = palette.icon;
-      themeBtn.title = `Color: ${palette.label} (click for ${nextPalette.label})`;
-      themeBtn.style.background = UI.inputBg;
-      themeBtn.style.color = UI.muted;
-      themeBtn.style.borderColor = UI.borderStrong;
-    }
-
-    if (collapseBtn) {
-      collapseBtn.style.background = UI.inputBg;
-      collapseBtn.style.color = UI.muted;
-      collapseBtn.style.borderColor = UI.borderStrong;
-    }
-
-    panel?.querySelectorAll('label.tm-field-label').forEach((lbl) => {
-      lbl.style.color = UI.subtle;
-    });
-
-    ['tm-stat1-select', 'tm-stat1-val', 'tm-stat2-select', 'tm-stat2-val'].forEach((id) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.style.background = UI.inputBg;
-      el.style.color = UI.text;
-      el.style.borderColor = UI.border;
-    });
-
-    if (searchWrap) {
-      searchWrap.style.background = UI.inputBg;
-      searchWrap.style.borderColor = UI.borderStrong;
-    }
-    if (searchIcon) searchIcon.style.color = UI.sky;
-    if (panelSearch) {
-      panelSearch.style.color = UI.text;
-      panelSearch.style.caretColor = UI.sky;
-    }
-
-    if (searchBtn) {
-      searchBtn.style.background = UI.accentGrad;
-      searchBtn.style.boxShadow = UI.accentGlow;
-    }
-
-    if (clearBtn) {
-      clearBtn.style.background = UI.surfaceBg;
-      clearBtn.style.color = UI.text;
-      clearBtn.style.borderColor = UI.border;
-    }
-
-    if (autoLabel) {
-      autoLabel.style.color = UI.subtle;
-    }
-    const optionsBox = document.getElementById('tm-options-box');
-    const optionsTitle = document.getElementById('tm-options-title');
-    const optionsList = document.getElementById('tm-options-list');
-    if (optionsBox) optionsBox.style.borderTopColor = UI.border;
-    if (optionsTitle) optionsTitle.style.color = UI.muted;
-    if (optionsList) {
-      optionsList.style.background = UI.surfaceBg;
-      optionsList.style.borderColor = UI.border;
-    }
-    if (autoChk) autoChk.style.accentColor = UI.accentColor;
-    const lowHighLabel = document.getElementById('tm-low-high-label');
-    const lowHighChk = document.getElementById('tm-low-high-chk');
-    if (lowHighLabel) {
-      lowHighLabel.style.color = UI.subtle;
-    }
-    if (lowHighChk) lowHighChk.style.accentColor = UI.accentColor;
-    if (autoCountdown) autoCountdown.style.color = UI.sky;
-
-    if (topSearchBox) topSearchBox.style.borderTopColor = UI.border;
-    if (topSearchTitle) topSearchTitle.style.color = UI.muted;
-
-    panel?.querySelectorAll('.tm-top-search-btn').forEach((btn) => {
-      btn.style.background = UI.surfaceBg;
-      btn.style.color = UI.text;
-      btn.style.borderColor = UI.border;
-      btn.style.boxShadow = UI.topBtnShadow;
-    });
-
-    if (totalBox) {
-      totalBox.style.background = UI.surfaceBg;
-      totalBox.style.borderColor = UI.border;
-      totalBox.style.boxShadow = UI.topBtnShadow;
-    }
-    if (totalLabel) totalLabel.style.color = UI.sky;
-    if (totalVal) totalVal.style.color = UI.emerald;
-    const matchStep = document.getElementById('tm-match-step');
-    if (matchStep) matchStep.style.color = UI.sky;
-
-    if (matchesSection) matchesSection.style.borderTopColor = UI.border;
-    if (matchesHeader) matchesHeader.style.color = UI.muted;
-    if (listTitle) {
-      listTitle.style.background = UI.badgeBg;
-      listTitle.style.borderColor = UI.borderStrong;
-      listTitle.style.color = UI.badgeText;
-    }
-    if (sortBtn) {
-      sortBtn.style.background = UI.surfaceBg;
-      sortBtn.style.color = UI.amber;
-      sortBtn.style.borderColor = UI.border;
-    }
-    if (matchesList) {
-      matchesList.style.background = UI.inputBg;
-      matchesList.style.borderColor = UI.border;
-    }
-
-    renderSearchHistory();
-    renderMatchesList(getFilterCriteria());
-    evaluateMatchesAndCounter();
-    renderAllRows();
-
-    if (shouldSave) {
-      saveCurrentSearch();
-    }
-  }
-
-  function scrollPageToTop() {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  function applyCollapseState(collapsed, shouldSave = true) {
-    isCollapsed = Boolean(collapsed);
-    const bodyEl = document.getElementById('tm-kfm-body');
-    const toggleBtn = document.getElementById('tm-collapse-btn');
-    const handle = document.getElementById('tm-kfm-drag-handle');
-
-    if (bodyEl) {
-      bodyEl.style.display = isCollapsed ? 'none' : 'flex';
-    }
-    if (handle) {
-      handle.style.borderBottom = isCollapsed ? 'none' : `1px solid ${UI.border}`;
-    }
-    if (toggleBtn) {
-      toggleBtn.textContent = isCollapsed ? '+' : '−';
-      toggleBtn.title = isCollapsed ? 'Expand filter panel' : 'Collapse filter panel';
-    }
-
-    if (shouldSave) {
-      saveCurrentSearch();
-    }
-  }
-
-  function getActiveSearchTerm() {
-    const panelSearch = document.getElementById('tm-panel-search');
-    if (panelSearch && typeof panelSearch.value === 'string' && panelSearch.value.trim()) {
-      return panelSearch.value.trim();
-    }
-    const input = document.querySelector(SEARCH_INPUT_SELECTOR);
-    if (input && typeof input.value === 'string') {
-      return input.value.trim();
-    }
-    const params = new URLSearchParams(window.location.search);
-    return (params.get('q') || params.get('search') || '').trim();
-  }
-
-  function hasAnyMarketResults() {
-    return Array.from(document.querySelectorAll(TABLE_SELECTOR)).some(
-      (r) => !r.closest('.kfm-scs-tip, .kfm-gems-tip')
-    );
-  }
-
-  function updateListTitleLabel() {
-    const titleEl = document.getElementById('tm-list-title');
-    if (!titleEl) return;
-    const term = getActiveSearchTerm();
-    const showBadge = Boolean(term) && hasAnyMarketResults();
-    titleEl.textContent = showBadge ? term : '';
-    titleEl.style.display = showBadge ? 'inline-block' : 'none';
-  }
-
   function setReactInputValue(input, value) {
     if (!input) return;
     const proto =
@@ -746,416 +417,6 @@
     }
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-
-  function syncPanelSearchFromPage() {
-    const pageInput = document.querySelector(SEARCH_INPUT_SELECTOR);
-    const panelInput = document.getElementById('tm-panel-search');
-    if (!pageInput || !panelInput) return;
-    if (document.activeElement === panelInput) return;
-    if (panelInput.value !== pageInput.value) {
-      panelInput.value = pageInput.value;
-    }
-  }
-
-  function runSearchWithQuery(queryText) {
-    const input = document.querySelector(SEARCH_INPUT_SELECTOR);
-    if (input) {
-      setReactInputValue(input, queryText);
-    }
-    const panelInput = document.getElementById('tm-panel-search');
-    if (panelInput && panelInput.value !== queryText) {
-      panelInput.value = queryText;
-    }
-    saveCurrentSearch();
-    addSearchHistory(queryText);
-    updateListTitleLabel();
-
-    resetListScroll();
-    matchCursor = -1;
-    matchedEntries = [];
-    updateMenuCounter();
-    renderMatchesList(getFilterCriteria());
-
-    const searchBtn = document.querySelector(SEARCH_BTN_SELECTOR);
-    if (searchBtn) {
-      searchBtn.click();
-    } else {
-      const form = document.querySelector('form.kfm-search__body, form[role="search"]');
-      if (form) {
-        if (typeof form.requestSubmit === 'function') {
-          form.requestSubmit();
-        } else {
-          form.submit();
-        }
-      }
-    }
-
-    scrollPageToTop();
-
-    if (autoRefreshEnabled) {
-      restartAutoRefreshCycle();
-    }
-  }
-
-  function getSearchHistory() {
-    try {
-      const list = JSON.parse(localStorage.getItem(HISTORY_KEY));
-      return Array.isArray(list) ? list.slice(0, HISTORY_MAX) : [];
-    } catch (_) {
-      return [];
-    }
-  }
-
-  function addSearchHistory(query) {
-    const q = String(query || '').trim();
-    if (!q) return;
-    const rest = getSearchHistory().filter(
-      (item) => String(item).toLowerCase() !== q.toLowerCase()
-    );
-    try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify([q, ...rest].slice(0, HISTORY_MAX)));
-    } catch (_) {}
-    renderSearchHistory();
-  }
-
-  function removeSearchHistory(query, filterText) {
-    try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(getSearchHistory().filter((item) => item !== query)));
-    } catch (_) {}
-    renderSearchHistory(filterText);
-  }
-
-  function renderSearchHistory(filterText = '') {
-    const box = document.getElementById('tm-history-box');
-    if (!box) return;
-    const needle = filterText.trim().toLowerCase();
-    const list = getSearchHistory().filter((q) => String(q).toLowerCase().includes(needle));
-    box.innerHTML = '';
-    box.style.background = UI.inputBg;
-    box.style.borderColor = UI.borderStrong;
-    box.style.boxShadow = UI.cardShadow;
-    // An empty list stays invisible even while the dropdown is open.
-    box.style.visibility = list.length ? 'visible' : 'hidden';
-
-    list.forEach((q) => {
-      const line = document.createElement('div');
-      line.style.cssText = 'display:flex;align-items:center;padding-right:6px;';
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.title = q;
-      row.style.cssText = `margin:0;line-height:1.4;flex:1;min-width:0;display:flex;align-items:center;gap:9px;padding:7px 10px;background:transparent;color:${UI.text};border:none;cursor:pointer;font-size:12px;text-align:left;`;
-      row.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="${UI.subtle}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>`;
-      const label = document.createElement('span');
-      label.textContent = q;
-      label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
-      row.appendChild(label);
-      line.addEventListener('mouseenter', () => (line.style.background = UI.skySoft));
-      line.addEventListener('mouseleave', () => (line.style.background = 'transparent'));
-      // Keep focus in the input so the list does not close before the click lands.
-      line.addEventListener('mousedown', (e) => e.preventDefault());
-      row.addEventListener('click', () => {
-        showSearchHistory(false);
-        runSearchWithQuery(q);
-      });
-
-      const removeBtn = document.createElement('button');
-      removeBtn.type = 'button';
-      removeBtn.innerHTML =
-        '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="display:block;"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
-      removeBtn.title = 'Remove from history';
-      removeBtn.setAttribute('aria-label', `Remove ${q} from history`);
-      removeBtn.style.cssText = `display:flex;align-items:center;justify-content:center;align-self:center;box-sizing:border-box;margin:0;padding:0;min-height:0;position:static;transform:none;flex-shrink:0;width:22px;height:22px;background:transparent;color:${UI.subtle};border:none;border-radius:6px;cursor:pointer;font-size:12px;`;
-      removeBtn.addEventListener('click', () => removeSearchHistory(q, filterText));
-
-      line.appendChild(row);
-      line.appendChild(removeBtn);
-      box.appendChild(line);
-    });
-  }
-
-  function showSearchHistory(show, filterText = '') {
-    const box = document.getElementById('tm-history-box');
-    if (!box) return;
-    if (show) renderSearchHistory(filterText);
-    box.style.display = show ? 'block' : 'none';
-  }
-
-  function loadSavedSearch() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  function syncAttackStatWithPrimary(primaryValue) {
-    const stat2Select = document.getElementById('tm-stat2-select');
-    if (!stat2Select) return;
-
-    if (primaryValue === 'INT') {
-      stat2Select.value = 'Magic ATT';
-    } else if (primaryValue === 'STR' || primaryValue === 'DEX' || primaryValue === 'LUK') {
-      stat2Select.value = 'Weapon ATT';
-    }
-  }
-
-  function saveCurrentSearch() {
-    const stat1Select = document.getElementById('tm-stat1-select');
-    const stat1Input = document.getElementById('tm-stat1-val');
-    const stat2Select = document.getElementById('tm-stat2-select');
-    const stat2Input = document.getElementById('tm-stat2-val');
-    const panelSearch = document.getElementById('tm-panel-search');
-    const searchInput = document.querySelector(SEARCH_INPUT_SELECTOR);
-    const autoCheckbox = document.getElementById('tm-auto-refresh-chk');
-
-    const activeQuery = panelSearch ? panelSearch.value : searchInput ? searchInput.value : '';
-
-    const payload = {
-      stat1: stat1Select ? stat1Select.value : 'INT',
-      val1: stat1Input ? stat1Input.value : '',
-      stat2: stat2Select ? stat2Select.value : 'Magic ATT',
-      val2: stat2Input ? stat2Input.value : '',
-      query: activeQuery,
-      sortOrder,
-      lowToHigh: document.getElementById('tm-low-high-chk')?.checked ?? true,
-      autoRefresh: autoCheckbox ? Boolean(autoCheckbox.checked) : autoRefreshEnabled,
-      collapsed: isCollapsed,
-      theme: currentThemeName,
-      bgMode: currentBgMode,
-      updatedAt: Date.now(),
-    };
-
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch (_) {}
-  }
-
-  function restoreSavedSearch() {
-    const saved = loadSavedSearch();
-    if (!saved) {
-      applyTheme('ocean', 'light', false);
-      syncPanelSearchFromPage();
-      updateListTitleLabel();
-      return;
-    }
-
-    const stat1Select = document.getElementById('tm-stat1-select');
-    const stat1Input = document.getElementById('tm-stat1-val');
-    const stat2Select = document.getElementById('tm-stat2-select');
-    const stat2Input = document.getElementById('tm-stat2-val');
-    const panelSearch = document.getElementById('tm-panel-search');
-    const searchInput = document.querySelector(SEARCH_INPUT_SELECTOR);
-    const autoCheckbox = document.getElementById('tm-auto-refresh-chk');
-
-    if (saved.sortOrder === 'asc' || saved.sortOrder === 'desc') {
-      sortOrder = saved.sortOrder;
-    }
-
-    if (stat1Select && saved.stat1) stat1Select.value = saved.stat1;
-    if (stat1Input && saved.val1 !== undefined) stat1Input.value = saved.val1;
-
-    syncAttackStatWithPrimary(stat1Select ? stat1Select.value : 'INT');
-    if (stat2Select && saved.stat2) {
-      stat2Select.value = saved.stat2;
-    }
-
-    if (stat2Input && saved.val2 !== undefined) stat2Input.value = saved.val2;
-    if (searchInput && saved.query && !searchInput.value) {
-      setReactInputValue(searchInput, saved.query);
-    }
-    if (panelSearch) {
-      panelSearch.value = (searchInput && searchInput.value) || saved.query || '';
-    }
-
-    if (autoCheckbox && typeof saved.autoRefresh === 'boolean') {
-      autoCheckbox.checked = saved.autoRefresh;
-      setAutoRefreshEnabled(saved.autoRefresh, false);
-    }
-
-    const lowHighChk = document.getElementById('tm-low-high-chk');
-    if (lowHighChk && typeof saved.lowToHigh === 'boolean') {
-      lowHighChk.checked = saved.lowToHigh;
-    }
-
-    if (typeof saved.collapsed === 'boolean') {
-      applyCollapseState(saved.collapsed, false);
-    }
-
-    const nextTheme = PALETTES[saved.theme] ? saved.theme : 'ocean';
-    const nextBgMode = saved.bgMode === 'dark' ? 'dark' : 'light';
-    applyTheme(nextTheme, nextBgMode, false);
-
-    updateSortButtonUI();
-    syncPanelSearchFromPage();
-    updateListTitleLabel();
-  }
-
-  function updateCountdownLabel() {
-    const cdEl = document.getElementById('tm-auto-countdown');
-    if (!cdEl) return;
-
-    if (!autoRefreshEnabled) {
-      cdEl.textContent = '1 Min';
-      return;
-    }
-
-    const remainingSec = Math.max(0, Math.ceil((nextRefreshAt - Date.now()) / 1000));
-    cdEl.textContent = `${remainingSec}s`;
-  }
-
-  function stopAutoRefreshTimers() {
-    clearTimeout(autoRefreshTimer);
-    clearInterval(countdownTimer);
-    autoRefreshTimer = null;
-    countdownTimer = null;
-    nextRefreshAt = 0;
-    updateCountdownLabel();
-  }
-
-  function restartAutoRefreshCycle() {
-    stopAutoRefreshTimers();
-    if (!autoRefreshEnabled) return;
-
-    nextRefreshAt = Date.now() + AUTO_REFRESH_MS;
-    updateCountdownLabel();
-
-    countdownTimer = setInterval(updateCountdownLabel, 500);
-    autoRefreshTimer = setTimeout(() => {
-      if (!autoRefreshEnabled) return;
-      triggerSearchAgain(true);
-    }, AUTO_REFRESH_MS);
-  }
-
-  function setAutoRefreshEnabled(enabled, shouldSave = true) {
-    autoRefreshEnabled = Boolean(enabled);
-    if (autoRefreshEnabled) {
-      restartAutoRefreshCycle();
-    } else {
-      stopAutoRefreshTimers();
-    }
-    if (shouldSave) {
-      saveCurrentSearch();
-    }
-  }
-
-  function updateSortButtonUI() {
-    const btn = document.getElementById('tm-price-sort-btn');
-    if (!btn) return;
-    if (sortOrder === 'asc') {
-      btn.textContent = 'Price ↑';
-      btn.title = 'Cheap to expensive (click for expensive to cheap)';
-    } else {
-      btn.textContent = 'Price ↓';
-      btn.title = 'Expensive to cheap (click for cheap to expensive)';
-    }
-  }
-
-  function normalizeStatCode(code) {
-    if (!code) return '';
-    const cleaned = String(code).trim();
-    const upper = cleaned.toUpperCase();
-    const mapped = STAT_NAME_MAP[upper] || cleaned;
-    const mappedUpper = mapped.toUpperCase();
-
-    if (mappedUpper === 'INT') return 'INT';
-    if (mappedUpper === 'STR') return 'STR';
-    if (mappedUpper === 'DEX') return 'DEX';
-    if (mappedUpper === 'LUK') return 'LUK';
-    if (
-      mappedUpper === 'MAGIC ATT' ||
-      mappedUpper === 'MATK' ||
-      mappedUpper === 'MA' ||
-      mappedUpper === 'MAD' ||
-      mappedUpper === 'M.ATT'
-    ) {
-      return 'Magic ATT';
-    }
-    if (
-      mappedUpper === 'WEAPON ATT' ||
-      mappedUpper === 'WATK' ||
-      mappedUpper === 'WA' ||
-      mappedUpper === 'PAD' ||
-      mappedUpper === 'W.ATT' ||
-      mappedUpper === 'ATT'
-    ) {
-      return 'Weapon ATT';
-    }
-    return mapped;
-  }
-
-  function isAllowedScrollStat(canonStat) {
-    return (
-      canonStat === 'INT' ||
-      canonStat === 'STR' ||
-      canonStat === 'DEX' ||
-      canonStat === 'LUK' ||
-      canonStat === 'Weapon ATT' ||
-      canonStat === 'Magic ATT'
-    );
-  }
-
-  function shortListStatLabel(canonStat) {
-    if (canonStat === 'Weapon ATT') return 'WA';
-    if (canonStat === 'Magic ATT') return 'MA';
-    return canonStat;
-  }
-
-  function extractRowMeta(row, itemCell, fallbackData) {
-    const roomEl = row.querySelector('.kfm-where .kfm-room');
-    const chEl = row.querySelector('.kfm-where .kfm-muted');
-
-    let fmNum = '';
-    let chNum = '';
-
-    if (roomEl) {
-      const m = (roomEl.textContent || '').match(/(\d+)/);
-      if (m) fmNum = m[1];
-    }
-    if (chEl) {
-      const m = (chEl.textContent || '').match(/(\d+)/);
-      if (m) chNum = m[1];
-    }
-
-    if (!fmNum || !chNum) {
-      const rowText = (row.innerText || '').replace(/\s+/g, ' ').trim();
-      if (!fmNum) {
-        const m = rowText.match(/\bFM\s*0*(\d+)\b/i);
-        if (m) fmNum = m[1];
-      }
-      if (!chNum) {
-        const m = rowText.match(/\bCH\s*0*(\d+)\b/i);
-        if (m) chNum = m[1];
-      }
-    }
-
-    const chLabel = chNum ? `CH ${chNum.padStart(2, '0')}` : 'CH ??';
-    const fmLabel = fmNum ? `FM ${fmNum.padStart(2, '0')}` : 'FM ??';
-
-    const metaEl = itemCell ? itemCell.querySelector('.kfm-item__meta') : null;
-    let seller = '';
-    if (metaEl) {
-      const metaSpans = Array.from(metaEl.querySelectorAll('span')).filter(
-        (s) => !s.classList.contains('kfm-type')
-      );
-      seller = (metaSpans.length ? metaSpans.map((s) => s.textContent).join(' ') : metaEl.textContent || '')
-        .replace(/\buse\b/gi, '')
-        .replace(/\bequipment\b/gi, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-    }
-
-    const nameEl = itemCell ? itemCell.querySelector('.kfm-item__name') : null;
-    const itemName =
-      (nameEl && (nameEl.getAttribute('title') || nameEl.textContent || '').trim()) ||
-      (fallbackData && fallbackData.name) ||
-      '';
-
-    const bannerText = `${chLabel} ➔ ${fmLabel} ➔ ${(seller || itemName || 'ITEM').toUpperCase()}`;
-    return { bannerText };
   }
 
   function findScrollData(el) {
@@ -1369,7 +630,6 @@
     return null;
   }
 
-  // "+7 ATT, +12 M.ATT, +9 STR, +16 INT" becomes "+12 M.ATT, +16 INT".
   function shortGemSummary(summary) {
     const totals = {};
     for (const m of String(summary || '').matchAll(/\+\s*(\d+)\s*([^+]+)/g)) {
@@ -1497,58 +757,48 @@
     return { title, summary, sockets };
   }
 
-  function parseNumericStatMap(data) {
-    const map = {};
-    if (!data || !Array.isArray(data.stats)) return map;
+  function normalizeStatCode(code) {
+    if (!code) return '';
+    const cleaned = String(code).trim();
+    const upper = cleaned.toUpperCase();
+    const mapped = STAT_NAME_MAP[upper] || cleaned;
+    const mappedUpper = mapped.toUpperCase();
 
-    for (const entry of data.stats) {
-      if (!entry || !entry.stat || entry.value === undefined) continue;
-      const canon = normalizeStatCode(entry.stat);
-      const num = Number(entry.value);
-      if (!Number.isNaN(num)) {
-        map[canon] = (map[canon] || 0) + num;
-      }
+    if (mappedUpper === 'INT') return 'INT';
+    if (mappedUpper === 'STR') return 'STR';
+    if (mappedUpper === 'DEX') return 'DEX';
+    if (mappedUpper === 'LUK') return 'LUK';
+    if (
+      mappedUpper === 'MAGIC ATT' ||
+      mappedUpper === 'MATK' ||
+      mappedUpper === 'MA' ||
+      mappedUpper === 'MAD' ||
+      mappedUpper === 'M.ATT'
+    ) {
+      return 'Magic ATT';
     }
-    return map;
+    if (
+      mappedUpper === 'WEAPON ATT' ||
+      mappedUpper === 'WATK' ||
+      mappedUpper === 'WA' ||
+      mappedUpper === 'PAD' ||
+      mappedUpper === 'W.ATT' ||
+      mappedUpper === 'ATT'
+    ) {
+      return 'Weapon ATT';
+    }
+    return mapped;
   }
 
-  function extractRowPriceInfo(row) {
-    const text = (row.innerText || '').replace(/\s+/g, ' ').trim();
-    const ppMatch = text.match(/([\d,]+)\s*Perfect Pitch/i);
-    if (ppMatch) {
-      const num = Number(ppMatch[1].replace(/,/g, ''));
-      return {
-        priceNum: Number.isNaN(num) ? Number.MAX_SAFE_INTEGER : num,
-        priceFormatted: ppMatch[1],
-      };
-    }
-
-    const mesoMatch = text.match(/([\d,]+)\s*Meso(?:s)?/i);
-    if (mesoMatch) {
-      const num = Number(mesoMatch[1].replace(/,/g, ''));
-      return {
-        priceNum: Number.isNaN(num) ? Number.MAX_SAFE_INTEGER : num,
-        priceFormatted: mesoMatch[1],
-      };
-    }
-
-    const cells = Array.from(row.querySelectorAll('td'));
-    if (cells.length >= 2) {
-      const priceCellText = (cells[1].innerText || '').replace(/\s+/g, ' ').trim();
-      const numMatch = priceCellText.match(/([\d,]+)/);
-      if (numMatch) {
-        const num = Number(numMatch[1].replace(/,/g, ''));
-        return {
-          priceNum: Number.isNaN(num) ? Number.MAX_SAFE_INTEGER : num,
-          priceFormatted: numMatch[1],
-        };
-      }
-    }
-
-    return {
-      priceNum: Number.MAX_SAFE_INTEGER,
-      priceFormatted: '0',
-    };
+  function isAllowedScrollStat(canonStat) {
+    return (
+      canonStat === 'INT' ||
+      canonStat === 'STR' ||
+      canonStat === 'DEX' ||
+      canonStat === 'LUK' ||
+      canonStat === 'Weapon ATT' ||
+      canonStat === 'Magic ATT'
+    );
   }
 
   function buildScrollSectionHtml(data, hasGemSection) {
@@ -1576,287 +826,58 @@
     return `<div>${statLines}</div>`;
   }
 
-  function getFilterCriteria() {
-    const primaryStatEl = document.getElementById('tm-stat1-select');
-    const primaryValEl = document.getElementById('tm-stat1-val');
-    const secondaryStatEl = document.getElementById('tm-stat2-select');
-    const secondaryValEl = document.getElementById('tm-stat2-val');
+  function extractRowMeta(row, itemCell, fallbackData) {
+    const roomEl = row.querySelector('.kfm-where .kfm-room');
+    const chEl = row.querySelector('.kfm-where .kfm-muted');
 
-    const stat1 = primaryStatEl ? CANONICAL_FROM_UI[primaryStatEl.value] || primaryStatEl.value : 'INT';
-    const raw1 = primaryValEl && primaryValEl.value.trim() !== '' ? Number(primaryValEl.value) : null;
-    const val1 = raw1 !== null && !Number.isNaN(raw1) ? Math.max(1, Math.min(20, raw1)) : null;
+    let fmNum = '';
+    let chNum = '';
 
-    const stat2 = secondaryStatEl
-      ? CANONICAL_FROM_UI[secondaryStatEl.value] || secondaryStatEl.value
-      : 'Magic ATT';
-    const raw2 = secondaryValEl && secondaryValEl.value.trim() !== '' ? Number(secondaryValEl.value) : null;
-    const val2 = raw2 !== null && !Number.isNaN(raw2) ? Math.max(1, Math.min(10, raw2)) : null;
-
-    return { stat1, val1, stat2, val2 };
-  }
-
-  function rowMatchesCriteria(statsObj, criteria) {
-    if (!statsObj) return false;
-    const hasFilter1 = criteria.val1 !== null;
-    const hasFilter2 = criteria.val2 !== null;
-
-    if (!hasFilter1 && !hasFilter2) return false;
-
-    if (hasFilter1) {
-      const actual1 = statsObj[criteria.stat1] ?? 0;
-      if (actual1 < criteria.val1) return false;
+    if (roomEl) {
+      const m = (roomEl.textContent || '').match(/(\d+)/);
+      if (m) fmNum = m[1];
+    }
+    if (chEl) {
+      const m = (chEl.textContent || '').match(/(\d+)/);
+      if (m) chNum = m[1];
     }
 
-    if (hasFilter2) {
-      const actual2 = statsObj[criteria.stat2] ?? 0;
-      if (actual2 < criteria.val2) return false;
-    }
-
-    return true;
-  }
-
-  function formatStatSummary(entry, criteria) {
-    const s1Name = shortListStatLabel(criteria.stat1);
-    const s1Val = entry.statsObj[criteria.stat1] ?? 0;
-    const s2Name = shortListStatLabel(criteria.stat2);
-    const s2Val = entry.statsObj[criteria.stat2] ?? 0;
-
-    const parts = [];
-    if (criteria.val1 !== null || s1Val > 0) {
-      parts.push(`${s1Name} +${s1Val}`);
-    }
-    if (criteria.val2 !== null || s2Val > 0) {
-      parts.push(`${s2Name} +${s2Val}`);
-    }
-    return parts.length ? parts.join(' / ') : 'Match';
-  }
-
-  function clearHighlights() {
-    document.querySelectorAll('.tm-row-match, .tm-row-active-jump').forEach((el) => {
-      el.classList.remove('tm-row-match', 'tm-row-active-jump');
-      el.style.outline = '';
-      el.style.backgroundColor = '';
-    });
-  }
-
-  function highlightActiveRow(row) {
-    document.querySelectorAll('.tm-row-active-jump').forEach((el) => {
-      el.classList.remove('tm-row-active-jump');
-      el.style.outline = el.classList.contains('tm-row-match') ? `1px solid ${UI.skySoft}` : '';
-      el.style.backgroundColor = el.classList.contains('tm-row-match') ? UI.rowMatchBg : '';
-    });
-
-    if (row) {
-      row.classList.add('tm-row-active-jump');
-      row.style.outline = `2px solid ${UI.emerald}`;
-      row.style.backgroundColor = UI.rowActiveBg;
-    }
-  }
-
-  function jumpToIndex(index) {
-    if (!matchedEntries.length) return;
-    matchCursor = ((index % matchedEntries.length) + matchedEntries.length) % matchedEntries.length;
-    const target = matchedEntries[matchCursor];
-    if (!target || !target.row) return;
-
-    highlightActiveRow(target.row);
-    renderMatchesList(getFilterCriteria());
-    updateMenuCounter();
-
-    target.row.scrollIntoView({
-      behavior: 'smooth',
-      block: 'center',
-    });
-  }
-
-  function renderMatchesList(criteria) {
-    const sectionEl = document.getElementById('tm-matches-section');
-    const listContainer = document.getElementById('tm-matches-list');
-    if (!sectionEl || !listContainer) return;
-    if (listContainer.childElementCount && listContainer.clientHeight) {
-      listScrollTop = listContainer.scrollTop;
-    }
-
-    if (!matchedEntries.length) {
-      sectionEl.style.display = 'none';
-      listContainer.innerHTML = '';
-      return;
-    }
-
-    sectionEl.style.display = 'block';
-    listContainer.innerHTML = '';
-
-    matchedEntries.forEach((entry, idx) => {
-      const rankNum = idx + 1;
-      const itemBtn = document.createElement('button');
-      itemBtn.type = 'button';
-      const isActive = idx === matchCursor;
-
-      itemBtn.style.cssText = [
-        'width:100%;',
-        'height:30px;',
-        'box-sizing:border-box;',
-        'text-align:left;',
-        'padding:0 9px;',
-        'border:none;',
-        `border-bottom:1px solid ${UI.border};`,
-        'cursor:pointer;',
-        'font-size:11px;',
-        'line-height:1;',
-        'display:flex;',
-        'align-items:center;',
-        'gap:5px;',
-        'transition:background 0.12s ease;',
-        isActive
-          ? `background:${UI.emeraldSoft};color:${UI.emeraldText};font-weight:700;`
-          : `background:transparent;color:${UI.text};font-weight:500;`,
-      ].join('');
-
-      const rankSpan = document.createElement('span');
-      rankSpan.textContent = `${rankNum}.`;
-      rankSpan.style.cssText = `color:${UI.sky};font-weight:700;flex-shrink:0;`;
-
-      const statSpan = document.createElement('span');
-      statSpan.textContent = formatStatSummary(entry, criteria);
-      statSpan.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
-
-      const arrowSpan = document.createElement('span');
-      arrowSpan.textContent = '➜';
-      arrowSpan.style.cssText = `color:${UI.subtle};flex-shrink:0;`;
-
-      const logoImg = document.createElement('img');
-      logoImg.src = PP_LOGO_URL;
-      logoImg.alt = 'PP';
-      logoImg.style.cssText = 'width:14px;height:14px;object-fit:contain;flex-shrink:0;';
-
-      const priceSpan = document.createElement('span');
-      priceSpan.textContent = `${entry.priceFormatted} PP`;
-      priceSpan.style.cssText = `color:${UI.amber};font-weight:700;flex-shrink:0;`;
-
-      itemBtn.appendChild(rankSpan);
-      itemBtn.appendChild(statSpan);
-      itemBtn.appendChild(arrowSpan);
-      itemBtn.appendChild(logoImg);
-      itemBtn.appendChild(priceSpan);
-
-      itemBtn.addEventListener('click', () => {
-        jumpToIndex(idx);
-      });
-
-      listContainer.appendChild(itemBtn);
-    });
-    listContainer.scrollTop = listScrollTop;
-  }
-
-  function resetListScroll() {
-    listScrollTop = 0;
-    const list = document.getElementById('tm-matches-list');
-    if (list) list.scrollTop = 0;
-  }
-
-  function evaluateMatchesAndCounter() {
-    const criteria = getFilterCriteria();
-    const signature = `${criteria.stat1}:${criteria.val1 ?? ''}|${criteria.stat2}:${criteria.val2 ?? ''}|${sortOrder}`;
-
-    const allRows = Array.from(document.querySelectorAll(TABLE_SELECTOR)).filter(
-      (r) => !r.closest('.kfm-scs-tip, .kfm-gems-tip')
-    );
-
-    clearHighlights();
-
-    const nextMatches = [];
-    for (const row of allRows) {
-      const statsObj = rowStatsMap.get(row);
-      if (rowMatchesCriteria(statsObj, criteria)) {
-        const priceInfo = extractRowPriceInfo(row);
-        nextMatches.push({
-          row,
-          statsObj,
-          priceNum: priceInfo.priceNum,
-          priceFormatted: priceInfo.priceFormatted,
-        });
-        row.classList.add('tm-row-match');
-        row.style.outline = `1px solid ${UI.skySoft}`;
-        row.style.backgroundColor = UI.rowMatchBg;
+    if (!fmNum || !chNum) {
+      const rowText = (row.innerText || '').replace(/\s+/g, ' ').trim();
+      if (!fmNum) {
+        const m = rowText.match(/\bFM\s*0*(\d+)\b/i);
+        if (m) fmNum = m[1];
+      }
+      if (!chNum) {
+        const m = rowText.match(/\bCH\s*0*(\d+)\b/i);
+        if (m) chNum = m[1];
       }
     }
 
-    nextMatches.sort((a, b) => (sortOrder === 'asc' ? a.priceNum - b.priceNum : b.priceNum - a.priceNum));
+    const chLabel = chNum ? `CH ${chNum.padStart(2, '0')}` : 'CH ??';
+    const fmLabel = fmNum ? `FM ${fmNum.padStart(2, '0')}` : 'FM ??';
 
-    if (signature !== lastFilterSignature) {
-      lastFilterSignature = signature;
-      resetListScroll();
-      matchCursor = -1;
-    } else if (matchCursor >= nextMatches.length) {
-      matchCursor = nextMatches.length > 0 ? 0 : -1;
+    const metaEl = itemCell ? itemCell.querySelector('.kfm-item__meta') : null;
+    let seller = '';
+    if (metaEl) {
+      const metaSpans = Array.from(metaEl.querySelectorAll('span')).filter(
+        (s) => !s.classList.contains('kfm-type')
+      );
+      seller = (metaSpans.length ? metaSpans.map((s) => s.textContent).join(' ') : metaEl.textContent || '')
+        .replace(/\buse\b/gi, '')
+        .replace(/\bequipment\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
     }
 
-    matchedEntries = nextMatches;
+    const nameEl = itemCell ? itemCell.querySelector('.kfm-item__name') : null;
+    const itemName =
+      (nameEl && (nameEl.getAttribute('title') || nameEl.textContent || '').trim()) ||
+      (fallbackData && fallbackData.name) ||
+      '';
 
-    if (matchCursor >= 0 && matchCursor < matchedEntries.length) {
-      highlightActiveRow(matchedEntries[matchCursor].row);
-    }
-
-    updateMenuCounter();
-    renderMatchesList(criteria);
-  }
-
-  function updateMenuCounter() {
-    const totalEl = document.getElementById('tm-match-total');
-    const stepEl = document.getElementById('tm-match-step');
-    const boxEl = document.getElementById('tm-total-box');
-    if (boxEl) boxEl.style.display = matchedEntries.length ? 'flex' : 'none';
-    if (totalEl) {
-      totalEl.textContent = String(matchedEntries.length);
-    }
-    if (stepEl) {
-      if (matchedEntries.length === 0) {
-        stepEl.textContent = '0 / 0';
-      } else if (matchCursor < 0) {
-        stepEl.textContent = `Ready (${matchedEntries.length})`;
-      } else {
-        stepEl.textContent = `${matchCursor + 1} / ${matchedEntries.length}`;
-      }
-    }
-  }
-
-  function triggerSearchAgain(fromAutoTimer = false) {
-    const panelSearch = document.getElementById('tm-panel-search');
-    const pageSearch = document.querySelector(SEARCH_INPUT_SELECTOR);
-    if (panelSearch && pageSearch && pageSearch.value !== panelSearch.value) {
-      setReactInputValue(pageSearch, panelSearch.value);
-    }
-
-    saveCurrentSearch();
-    if (!fromAutoTimer && panelSearch) addSearchHistory(panelSearch.value);
-    updateListTitleLabel();
-    if (!fromAutoTimer) resetListScroll();
-    matchCursor = -1;
-    matchedEntries = [];
-    updateMenuCounter();
-    renderMatchesList(getFilterCriteria());
-
-    const searchBtn = document.querySelector(SEARCH_BTN_SELECTOR);
-    if (searchBtn) {
-      searchBtn.click();
-    } else {
-      const form = document.querySelector('form.kfm-search__body, form[role="search"]');
-      if (form) {
-        if (typeof form.requestSubmit === 'function') {
-          form.requestSubmit();
-        } else {
-          form.submit();
-        }
-      }
-    }
-
-    if (!fromAutoTimer) {
-      scrollPageToTop();
-    }
-
-    if (autoRefreshEnabled || fromAutoTimer) {
-      restartAutoRefreshCycle();
-    }
+    const bannerText = `${chLabel} ➔ ${fmLabel} ➔ ${(seller || itemName || 'ITEM').toUpperCase()}`;
+    return { bannerText };
   }
 
   function getGemHtmlForRow(row, itemCell) {
@@ -1974,41 +995,6 @@
     renderUnifiedCardForRow(activeGemRow, itemCell, scrollData);
   }
 
-  function renderAllRows() {
-    if (!isMarketPage() || !document.body) return;
-    if (observer) observer.disconnect();
-
-    try {
-      bindGemHoverCapture();
-
-      const rows = document.querySelectorAll(TABLE_SELECTOR);
-      rows.forEach((row) => {
-        if (row.closest('.kfm-scs-tip, .kfm-gems-tip')) return;
-
-        const itemCell = row.querySelector('.kfm-item') || row.querySelector('td') || row;
-        const trigger = row.querySelector(ITEM_SELECTOR) || row.querySelector('td') || row;
-        const data = findScrollData(trigger) || findScrollData(row);
-
-        resetRowIfChanged(row, data);
-
-        if (data) {
-          rowStatsMap.set(row, parseNumericStatMap(data));
-        }
-
-        renderUnifiedCardForRow(row, itemCell, data);
-      });
-
-      syncActiveGemTooltipToRow();
-      syncPanelSearchFromPage();
-      updateListTitleLabel();
-      evaluateMatchesAndCounter();
-    } finally {
-      if (observer) {
-        observer.observe(document.body, { childList: true, subtree: true });
-      }
-    }
-  }
-
   function makeDraggable(panel, handle) {
     let isDragging = false;
     let startX = 0;
@@ -2056,322 +1042,567 @@
     });
   }
 
-  function createFilterMenu() {
-    if (document.getElementById('tm-kfm-filter-menu')) return;
+  const UI_KEY = 'tm_kfm_latest_search_v1';
+  const FAV_KEY = 'tm_kfm_favorites_v1';
+  const API_PATH = '/api/market/owl-search';
+  const AUTO_REFRESH_MS = 60 * 1000;
+  const SEARCH_INPUT_SELECTOR =
+    '#kfm-q, input[name="q"], form.kfm-search__body input[type="search"], form.kfm-search__body input[type="text"]';
+  const SEARCH_BTN_SELECTOR =
+    'form.kfm-search__body button[type="submit"], button.kfm-search__btn, section.kfm-search button[type="submit"]';
 
+  const prefs = Object.assign(
+    { theme: 'ocean', bgMode: 'dark', collapsed: false, autoRefresh: false, query: '', stat1: 'STR', val1: '', stat2: 'Weapon ATT', val2: '', item: '', qty: '', ignoreSmall: false, pos: null },
+    readStore(UI_KEY)
+  );
+
+  let listings = [];
+  let hasData = false;
+  let selected = new Set(); // listing ids, in the order they were picked
+  let activeTab = 'search';
+  let observer = null;
+  let timer = null;
+  let autoTimer = null;
+  let tickTimer = null;
+  let nextRefreshAt = 0;
+  let sortApplied = false;
+
+  function readStore(key) {
+    try {
+      return JSON.parse(localStorage.getItem(key)) || {};
+    } catch (_) {
+      return {};
+    }
+  }
+  function writeStore(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (_) {}
+  }
+  const save = () => writeStore(UI_KEY, prefs);
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const pad = (n) => String(n).padStart(2, '0');
+  const statLabel = (s) => (s === 'WA' ? 'Weapon ATT' : s === 'MA' ? 'Magic ATT' : s);
+
+  /* ---------- market data ---------- */
+  function toListing(raw, index) {
+    const perBundle = Number(raw.quantityPerBundle) || 1;
+    const bundles = Number(raw.bundles) || 0;
+    const price = Number(raw.pricePerBundle ?? raw.price) || 0;
+    const stats = (raw.superiorChaos && raw.superiorChaos.stats) || raw.stats || [];
+    return {
+      id: [index, raw.itemName, raw.shopOwner, raw.mapId, raw.channel, price, bundles].join('|'),
+      name: String(raw.itemName || ''),
+      seller: String(raw.shopOwner || '?'),
+      ch: Number(raw.channel) || 0,
+      fm: Number(raw.mapId) % 100,
+      perBundle,
+      bundles,
+      price,
+      qty: bundles * perBundle,
+      unit: price / perBundle,
+      stats: Array.isArray(stats) ? stats.filter((s) => s && s.stat) : [],
+    };
+  }
+
+  function onMarketData(json) {
+    if (!json || !Array.isArray(json.data)) return;
+    // Perfect Pitch only, so currencies never mix.
+    listings = json.data.filter((r) => r && r.currency === 'PERFECT_PITCH').map(toListing);
+    hasData = true;
+    updateFavoritePrices();
+    const names = itemNames();
+    if (!names.includes(prefs.item)) prefs.item = names[0] || prefs.item;
+    selected = new Set();
+    if (Number(prefs.qty) > 0) autoSelect();
+    if ($('tm-kfm-filter-menu')) render();
+  }
+
+  function hookNetwork() {
+    const isApi = (url) => String(url || '').includes(API_PATH);
+    const originalFetch = window.fetch;
+    let latest = 0;
+    window.fetch = function (input, init) {
+      const url = input && input.url ? input.url : input;
+      const request = originalFetch.apply(this, arguments);
+      if (isApi(url)) {
+        const seq = ++latest;
+        request
+          .then((res) => res.clone().json())
+          .then((json) => {
+            if (seq === latest) onMarketData(json);
+          })
+          .catch(() => {});
+      }
+      return request;
+    };
+    const originalOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (method, url) {
+      if (isApi(url)) {
+        this.addEventListener('load', () => {
+          try {
+            onMarketData(this.responseType === 'json' ? this.response : JSON.parse(this.responseText));
+          } catch (_) {}
+        });
+      }
+      return originalOpen.apply(this, arguments);
+    };
+  }
+
+  const itemNames = () => [...new Set(listings.map((l) => l.name))].sort((a, b) => a.localeCompare(b));
+
+  function visibleListings() {
+    const min1 = Number(prefs.val1) || 0;
+    const min2 = Number(prefs.val2) || 0;
+    const has = (l, stat, min) => !min || l.stats.some((s) => statLabel(s.stat) === stat && Number(s.value) >= min);
+    return listings
+      .filter((l) => l.name === prefs.item && has(l, prefs.stat1, min1) && has(l, prefs.stat2, min2))
+      .filter((l) => !prefs.ignoreSmall || l.qty > 10)
+      .sort((a, b) => a.unit - b.unit || b.qty - a.qty);
+  }
+
+  // What each selected row contributes: only what is still needed, in whole bundles.
+  function purchasePlan(rows) {
+    const want = Number(prefs.qty) || 0;
+    const byId = new Map(rows.map((l) => [l.id, l]));
+    const plan = new Map();
+    let got = 0;
+    for (const id of selected) {
+      const l = byId.get(id);
+      if (!l) continue;
+      const need = want ? Math.max(0, want - got) : l.qty;
+      const bundles = Math.min(l.bundles, Math.ceil(need / l.perBundle));
+      if (!bundles) continue;
+      const qty = bundles * l.perBundle;
+      plan.set(id, { qty, cost: bundles * l.price });
+      got += qty;
+    }
+    return { plan, got, want };
+  }
+
+  function autoSelect() {
+    selected = new Set();
+    const want = Number(prefs.qty) || 0;
+    let got = 0;
+    for (const l of visibleListings()) {
+      if (!want || got >= want) break;
+      selected.add(l.id);
+      got += l.qty;
+    }
+  }
+
+  function toggleRow(id) {
+    if (selected.has(id)) {
+      selected.delete(id);
+    } else {
+      const { got, want } = purchasePlan(visibleListings());
+      if (want && got >= want) return flash('QTY is full. Unselect a seller first.');
+      selected.add(id);
+    }
+    render();
+  }
+
+  /* ---------- favorites ---------- */
+  const cheapest = (name) => {
+    const prices = listings.filter((l) => l.name === name && l.qty > 0).map((l) => l.unit);
+    return prices.length ? Math.min(...prices) : null;
+  };
+
+  function updateFavoritePrices() {
+    const favs = readStore(FAV_KEY);
+    Object.keys(favs).forEach((name) => {
+      const price = cheapest(name);
+      if (price !== null) favs[name] = price;
+    });
+    writeStore(FAV_KEY, favs);
+  }
+
+  function toggleFavorite(name) {
+    if (!name) return;
+    const favs = readStore(FAV_KEY);
+    if (name in favs) delete favs[name];
+    else favs[name] = cheapest(name);
+    writeStore(FAV_KEY, favs);
+    render();
+  }
+
+  /* ---------- search ---------- */
+  function runSearch() {
+    const pageInput = document.querySelector(SEARCH_INPUT_SELECTOR);
+    if (pageInput) setReactInputValue(pageInput, prefs.query);
+    save();
+    // Give React a moment to take the new text before submitting.
+    setTimeout(() => {
+      const button = document.querySelector(SEARCH_BTN_SELECTOR);
+      if (button) button.click();
+      else document.querySelector('form.kfm-search__body, form[role="search"]')?.requestSubmit();
+    }, 50);
+    restartAuto();
+  }
+
+  function restartAuto() {
+    clearTimeout(autoTimer);
+    clearInterval(tickTimer);
+    nextRefreshAt = Date.now() + AUTO_REFRESH_MS;
+    if (prefs.autoRefresh) {
+      autoTimer = setTimeout(runSearch, AUTO_REFRESH_MS);
+      tickTimer = setInterval(tick, 500);
+    }
+    tick();
+  }
+
+  function tick() {
+    const el = $('tm-auto-countdown');
+    if (el) el.textContent = prefs.autoRefresh ? `${Math.max(0, Math.ceil((nextRefreshAt - Date.now()) / 1000))}s` : '1 Min';
+  }
+
+  function applyDefaultSort() {
+    if (sortApplied) return;
+    const select = Array.from(document.querySelectorAll('.kfm-filters select.k-select')).find((el) =>
+      Array.from(el.options).some((o) => o.value === 'price_asc')
+    );
+    if (!select) return;
+    sortApplied = true;
+    if (select.value === 'price_asc') return;
+    Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set.call(select, 'price_asc');
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function openListing(l) {
+    const price = l.price.toLocaleString('en-US');
+    const row = Array.from(document.querySelectorAll(TABLE_SELECTOR)).find((r) => {
+      const copy = r.cloneNode(true);
+      copy.querySelectorAll('.tm-kfm-card').forEach((el) => el.remove());
+      const text = copy.textContent;
+      const room = (r.querySelector('.kfm-where .kfm-room')?.textContent || '').match(/\d+/);
+      const ch = (r.querySelector('.kfm-where .kfm-muted')?.textContent || '').match(/\d+/);
+      return text.includes(l.seller) && text.includes(price) && (!room || Number(room[0]) === l.fm) && (!ch || Number(ch[0]) === l.ch);
+    });
+    if (!row) return flash('That listing is not on this page of the market table.');
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row.style.outline = `3px solid ${UI.emerald}`;
+    setTimeout(() => (row.style.outline = ''), 2500);
+  }
+
+  function flash(message) {
+    const el = $('tm-flash');
+    if (!el) return;
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(el.hideTimer);
+    el.hideTimer = setTimeout(() => (el.hidden = true), 2500);
+  }
+
+  /* ---------- look ---------- */
+  function applyTheme() {
+    const name = PALETTES[prefs.theme] ? prefs.theme : 'ocean';
+    const dark = prefs.bgMode === 'dark';
+    UI = PALETTES[name][dark ? 'dark' : 'light'];
+    const c = { bg: UI.panelBg, low: UI.surfaceBg, field: UI.inputBg, ln: UI.border, p: UI.sky, on: dark ? '#06121c' : '#fff', tx: UI.text, mu: UI.subtle, g: UI.amber, ok: UI.emerald, edge: UI.borderStrong };
+    // Ocean dark uses the exact colours of the new design.
+    if (name === 'ocean' && dark) Object.assign(c, { bg: '#0A1017', low: '#101924', field: '#15202E', ln: '#1E2D3D', p: '#8ED5FF', on: '#00354A', tx: '#E2E8F0', mu: '#94A3B8', g: '#F5C451', ok: '#34D399' });
+
+    let style = $('tm-kfm-theme-style');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'tm-kfm-theme-style';
+      document.head.appendChild(style);
+      const fonts = document.createElement('link');
+      fonts.rel = 'stylesheet';
+      fonts.href = 'https://fonts.googleapis.com/css2?family=Geist:wght@400;600&family=Space+Grotesk:wght@700&family=Space+Mono:wght@700&display=swap';
+      document.head.appendChild(fonts);
+    }
+    const P = '#tm-kfm-filter-menu';
+    const vars = Object.entries(c).map(([k, v]) => `--${k}:${v};`).join('');
+    style.textContent = `
+${P}{${vars}position:fixed;top:12px;right:16px;width:400px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);z-index:999999;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--tx);border:1px solid var(--edge);border-radius:16px;font:400 14px/20px Geist,system-ui,sans-serif;color-scheme:${dark ? 'dark' : 'light'};box-shadow:${UI.panelAura}}
+${P} *{box-sizing:border-box;margin:0;padding:0;letter-spacing:normal;text-transform:none;min-height:0;min-width:0}
+${P} [hidden]{display:none!important}
+${P} button,${P} input,${P} select{font:inherit;color:inherit;line-height:20px}
+${P} button{cursor:pointer;background:none;border:0;width:auto;box-shadow:none}
+${P} input,${P} select{width:100%;background:var(--field);border:1px solid var(--ln);border-radius:8px;padding:7px 9px;outline:none}
+${P} input:focus,${P} select:focus{border-color:var(--p)}
+${P} input[type=checkbox]{width:14px;height:14px;accent-color:var(--p)}
+${P} header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;background:var(--low);border-bottom:1px solid var(--ln);cursor:move}
+${P} h1{font:700 16px/22px 'Space Grotesk',system-ui,sans-serif;color:inherit}
+${P} .ver,${P} .loc{font:700 12px/16px 'Space Mono',monospace;background:${UI.badgeBg};color:${UI.badgeText};border-radius:6px;padding:2px 5px}
+${P} .row-flex{display:flex;align-items:center;gap:6px}
+${P} header button{width:28px;height:25px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--p);display:flex;align-items:center;justify-content:center}
+${P} main{overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:16px}
+${P} section{flex-shrink:0}
+${P} .tabs{display:flex;gap:4px;align-items:flex-end}
+${P} .tab{padding:4px 12px;border:1px solid var(--ln);border-bottom:0;border-radius:12px 12px 0 0;background:var(--field);color:var(--mu);font-weight:600}
+${P} .tab.on{background:var(--low);color:var(--p);position:relative;margin-bottom:-1px;padding-bottom:5px}
+${P} .box{background:var(--low);border:1px solid var(--ln);border-radius:0 12px 12px 12px;overflow:hidden}
+${P} .pad{display:flex;flex-direction:column;gap:10px;padding:12px}
+${P} .btns{display:grid;grid-template-columns:3fr 1fr;gap:8px}
+${P} .go,${P} .sec{padding:7px;border-radius:8px;font-weight:600;font-size:13px}
+${P} .go{background:var(--p);color:var(--on)}
+${P} .sec{background:var(--field);border:1px solid var(--ln)}
+${P} .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+${P} .stat{display:grid;grid-template-columns:1fr 66px;gap:4px}
+${P} small,${P} label{font-size:12px;line-height:16px;color:var(--mu)}
+${P} .split{display:grid;grid-template-columns:1fr 1fr;text-align:center;border-top:1px solid var(--ln)}
+${P} .split>div{padding:8px}
+${P} .split>div+div{border-left:1px solid var(--ln)}
+${P} .big{display:block;font:700 20px/26px 'Space Grotesk',system-ui,sans-serif}
+${P} .grid{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:6px;padding:8px 10px;text-align:right;align-items:center;font-weight:600;overflow-wrap:anywhere}
+${P} .grid>:first-child{text-align:left}
+${P} .item{border-top:1px solid var(--ln);border-left:3px solid transparent;cursor:pointer}
+${P} .item.on{border-left-color:var(--ok);background:${UI.emeraldSoft}}
+${P} .item.on .u,${P} .ok{color:var(--ok)}
+${P} .u,${P} .link{color:var(--p)}
+${P} .gold{color:var(--g)}
+${P} .bad{color:#f87171}
+${P} .fav{display:flex;align-items:center;gap:8px;padding:5px 8px;background:var(--field);border:1px solid var(--ln);border-radius:8px}
+${P} .fav .name{flex:1;text-align:left}
+${P} footer{background:var(--low);border-top:1px solid var(--edge)}
+${P} footer .split{border-top:0}
+${P} footer .split>div{padding:4px}
+${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size:12px;text-align:center}
+`;
+    $('tm-mode-btn').textContent = dark ? '☀' : '☾';
+    $('tm-theme-btn').textContent = PALETTES[name].icon;
+    $('tm-theme-btn').title = `Color: ${PALETTES[name].label}`;
+  }
+
+  /* ---------- panel ---------- */
+  function options(values, current) {
+    return values.map(([v, label]) => `<option value="${escapeHtml(v)}"${String(v) === String(current) ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+  }
+  const range = (max) => [['', 'Any'], ...Array.from({ length: max }, (_, i) => [i + 1, i + 1])];
+
+  function createPanel() {
+    if ($('tm-kfm-filter-menu') || !document.body) return;
     const panel = document.createElement('div');
     panel.id = 'tm-kfm-filter-menu';
-    panel.style.cssText = [
-      'position:fixed;',
-      'top:84px;',
-      'right:20px;',
-      'width:308px;',
-      'z-index:999999;',
-      `background:${UI.panelBg};`,
-      'backdrop-filter:blur(16px);',
-      `border:1px solid ${UI.borderStrong};`,
-      'border-radius:14px;',
-      `box-shadow:${UI.panelAura};`,
-      `color:${UI.text};`,
-      'font-family:system-ui,-apple-system,sans-serif;',
-      'font-size:12px;',
-      'overflow:hidden;',
-    ].join('');
-
-    const topSearchButtonsHtml = TOP_SEARCH_ITEMS.map(
-      (label) => `
-        <button type="button" class="tm-top-search-btn" data-query="${label}" style="display:flex;align-items:center;justify-content:center;text-align:center;padding:6px 8px;background:${UI.surfaceBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;cursor:pointer;font-size:10.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:${UI.topBtnShadow};">
-          ${label}
-        </button>
-      `
-    ).join('');
-
     panel.innerHTML = `
-      <div id="tm-kfm-drag-handle" style="padding:9px 11px;background:${UI.headerBg};border-bottom:1px solid ${UI.border};cursor:move;font-weight:700;display:flex;justify-content:space-between;align-items:center;letter-spacing:0.2px;color:${UI.headerText};">
-        <span style="text-shadow:${UI.headerGlow};">KuroMarket Helper v5.6</span>
-        <div style="display:flex;align-items:center;gap:4px;">
-          <button id="tm-mode-btn" type="button" title="Switch to Black background" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">☾</button>
-          <button id="tm-theme-btn" type="button" title="Switch accent color" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${PALETTES[currentThemeName].icon}</button>
-          <button id="tm-collapse-btn" type="button" title="Collapse filter panel" style="width:24px;height:22px;line-height:1;background:${UI.inputBg};color:${UI.muted};border:1px solid ${UI.borderStrong};border-radius:7px;cursor:pointer;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;">−</button>
+<header id="tm-kfm-drag-handle">
+  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v6.0</span></div>
+  <div class="row-flex"><button type="button" id="tm-mode-btn" title="Black / white"></button><button type="button" id="tm-theme-btn"></button><button type="button" id="tm-collapse-btn" title="Collapse"></button></div>
+</header>
+<main id="tm-kfm-body">
+  <section>
+    <div class="tabs"><button type="button" class="tab" data-tab="search">Market Stock Search</button><button type="button" class="tab" data-tab="favorite">★ Favorite (<span id="tm-fav-count">0</span>)</button></div>
+    <div class="box">
+      <div class="pad" id="tm-tab-search">
+        <input id="tm-panel-search" type="search" autocomplete="off" placeholder="Item Name or ID, e.g. AbsoLab" value="${escapeHtml(prefs.query)}">
+        <div class="btns"><button type="button" class="go" id="tm-search-btn">Search</button><button type="button" class="sec" id="tm-search-reset">Reset</button></div>
+        <div class="two">
+          <div><label>Primary Stat (1–20)</label><div class="stat"><select id="tm-stat1">${options([['STR', 'STR'], ['DEX', 'DEX'], ['INT', 'INT'], ['LUK', 'LUK']], prefs.stat1)}</select><select id="tm-val1">${options(range(20), prefs.val1)}</select></div></div>
+          <div><label>Attack Stat (1–10)</label><div class="stat"><select id="tm-stat2">${options([['Magic ATT', 'M.ATT'], ['Weapon ATT', 'W.ATT']], prefs.stat2)}</select><select id="tm-val2">${options(range(10), prefs.val2)}</select></div></div>
         </div>
+        <label class="row-flex"><input type="checkbox" id="tm-auto"${prefs.autoRefresh ? ' checked' : ''}><span>Auto Search Again (<span id="tm-auto-countdown">1 Min</span>)</span></label>
       </div>
-
-      <div id="tm-kfm-body" style="padding:10px;display:flex;flex-direction:column;gap:9px;">
-        <div>
-          <label class="tm-field-label" style="display:block;color:${UI.subtle};font-size:11px;font-weight:600;margin-bottom:4px;">Primary Stat (1–20)</label>
-          <div style="display:flex;gap:6px;">
-            <select id="tm-stat1-select" style="flex:1;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;font-size:12px;font-weight:600;outline:none;">
-              <option value="INT">INT</option>
-              <option value="STR">STR</option>
-              <option value="DEX">DEX</option>
-              <option value="LUK">LUK</option>
-            </select>
-            <input id="tm-stat1-val" type="number" min="1" max="20" placeholder="1-20" style="width:68px;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;font-size:12px;outline:none;" />
-          </div>
-        </div>
-
-        <div>
-          <label class="tm-field-label" style="display:block;color:${UI.subtle};font-size:11px;font-weight:600;margin-bottom:4px;">Attack Stat (1–10)</label>
-          <div style="display:flex;gap:6px;">
-            <select id="tm-stat2-select" style="flex:1;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;font-size:12px;font-weight:600;outline:none;">
-              <option value="Magic ATT">Magic ATT</option>
-              <option value="Weapon ATT">Weapon ATT</option>
-            </select>
-            <input id="tm-stat2-val" type="number" min="1" max="10" placeholder="1-10" style="width:68px;padding:6px 7px;background:${UI.inputBg};color:${UI.text};border:1px solid ${UI.border};border-radius:8px;font-size:12px;outline:none;" />
-          </div>
-        </div>
-
-        <div style="position:relative;">
-        <div id="tm-search-box-wrap" style="display:flex;align-items:center;gap:8px;padding:7px 10px;background:${UI.inputBg};border:1px solid ${UI.borderStrong};border-radius:8px;transition:border-color 0.15s ease,box-shadow 0.15s ease;">
-          <i class="fas fa-search" aria-hidden="true" style="color:${UI.sky};font-size:12px;flex-shrink:0;"></i>
-          <input id="tm-panel-search" type="search" autocomplete="off" placeholder="${escapeHtml(SEARCH_PLACEHOLDER)}" style="flex:1;min-width:0;background:transparent;border:none;color:${UI.text};font-size:12px;outline:none;" />
-        </div>
-          <div id="tm-history-box" style="display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:5;padding:4px 0;border:1px solid transparent;border-radius:8px;overflow:hidden;"></div>
-        </div>
-
-        <div style="display:flex;gap:6px;">
-          <button id="tm-search-again-btn" type="button" style="flex:1;padding:7px 10px;background:${UI.accentGrad};color:#ffffff;font-weight:700;border:none;border-radius:8px;cursor:pointer;font-size:12px;box-shadow:${UI.accentGlow};">
-            Search
-          </button>
-          <button id="tm-clear-btn" type="button" style="padding:7px 10px;background:${UI.surfaceBg};color:${UI.text};font-weight:600;border:1px solid ${UI.border};border-radius:8px;cursor:pointer;font-size:11px;">
-            Reset
-          </button>
-        </div>
-
-        <div id="tm-options-box" style="border-top:1px solid ${UI.border};padding-top:7px;">
-          <div id="tm-options-title" style="font-size:11px;font-weight:700;color:${UI.muted};margin-bottom:5px;">Search Options</div>
-          <div id="tm-options-list" style="display:flex;flex-direction:column;gap:2px;padding:4px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:8px;">
-        <label id="tm-low-high-label" style="display:flex;align-items:center;gap:6px;margin:0;min-height:0;line-height:1.2;padding:2px 0;cursor:pointer;font-size:11px;font-weight:600;color:${UI.subtle};">
-          <input id="tm-low-high-chk" type="checkbox" checked style="margin:0;width:13px;height:13px;accent-color:${UI.accentColor};cursor:pointer;" />
-          <span>Price Low To High</span>
-        </label>
-        <label id="tm-auto-refresh-label" style="display:flex;align-items:center;justify-content:space-between;margin:0;min-height:0;line-height:1.2;padding:2px 0;cursor:pointer;font-size:11px;color:${UI.subtle};">
-          <span style="display:flex;align-items:center;gap:6px;font-weight:600;">
-            <input id="tm-auto-refresh-chk" type="checkbox" style="margin:0;width:13px;height:13px;accent-color:${UI.accentColor};cursor:pointer;" />
-            <span>Auto Search Again (<span id="tm-auto-countdown">1 Min</span>)</span>
-          </span>
-        </label>
-          </div>
-        </div>
-
-        <div id="tm-top-search-box" style="border-top:1px solid ${UI.border};padding-top:7px;">
-          <div id="tm-top-search-title" style="font-size:11px;font-weight:700;color:${UI.muted};margin-bottom:5px;text-align:center;">
-            <span>Top Search</span>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
-            ${topSearchButtonsHtml}
-          </div>
-        </div>
-
-        <div id="tm-total-box" style="padding:7px 9px;background:${UI.surfaceBg};border:1px solid ${UI.border};border-radius:8px;display:none;justify-content:space-between;align-items:center;box-shadow:${UI.topBtnShadow};">
-          <span id="tm-total-label" style="font-weight:700;color:${UI.sky};">Total : <span id="tm-match-total" style="color:${UI.emerald};">0</span></span>
-          <span id="tm-match-step" style="font-size:11px;font-weight:700;color:${UI.sky};">0 / 0</span>
-        </div>
-
-        <div id="tm-matches-section" style="display:none;border-top:1px solid ${UI.border};padding-top:7px;">
-          <div id="tm-matches-header" style="font-size:11px;font-weight:700;color:${UI.muted};margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:20px;">
-            <span id="tm-list-title" style="display:none;padding:2px 8px;background:${UI.badgeBg};border:1px solid ${UI.borderStrong};border-radius:6px;color:${UI.badgeText};font-size:11px;font-weight:700;letter-spacing:0.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
-            <button id="tm-price-sort-btn" type="button" style="margin-left:auto;padding:2px 8px;background:${UI.surfaceBg};color:${UI.amber};border:1px solid ${UI.border};border-radius:6px;cursor:pointer;font-size:10px;font-weight:700;flex-shrink:0;">
-              Price ↑
-            </button>
-          </div>
-          <div id="tm-matches-list" style="max-height:302px;box-sizing:border-box;overflow-y:auto;background:${UI.inputBg};border:1px solid ${UI.border};border-radius:8px;"></div>
-        </div>
+      <div class="pad" id="tm-tab-favorite"></div>
+    </div>
+  </section>
+  <section>
+    <div class="tabs"><span class="tab on">Market Stock Listings</span></div>
+    <div class="box">
+      <div class="pad">
+        <div class="row-flex"><button type="button" id="tm-star" title="Favorite item" style="font-size:20px">☆</button><select id="tm-item" style="flex:1"></select><input id="tm-qty" type="text" inputmode="numeric" placeholder="QTY" style="width:96px;flex-shrink:0;text-align:center" value="${prefs.qty ? fmt(prefs.qty) : ''}"></div>
+        <div class="btns"><button type="button" class="go" id="tm-apply">Apply Filters</button><button type="button" class="sec" id="tm-list-reset">Reset</button></div>
       </div>
-    `;
-
+      <div class="split"><div><small>Available Stock</small><span class="big" id="tm-stock">0</span></div><div><small>Available For Purchase</small><span class="big" id="tm-buy">—</span></div></div>
+      <div class="row-flex" style="justify-content:space-between;padding:8px 10px;border-top:1px solid var(--ln)"><strong class="link" id="tm-count"></strong><label class="row-flex"><input type="checkbox" id="tm-ignore"${prefs.ignoreSmall ? ' checked' : ''}>Ignore 1-10 QTY</label></div>
+      <div class="grid" style="border-top:1px solid var(--ln);font-size:12px;color:var(--mu)"><span>Seller/Stats</span><span>QTY</span><span>U.Price</span><span>SubTotal</span></div>
+      <div id="tm-rows"></div>
+    </div>
+  </section>
+</main>
+<div id="tm-flash" hidden></div>
+<footer id="tm-footer"><div class="split"><div><small>Weighted Average</small><div class="gold" id="tm-avg">—</div></div><div><small>Total Cost</small><div class="gold" id="tm-total">—</div></div></div></footer>`;
     document.body.appendChild(panel);
-
-    const handle = document.getElementById('tm-kfm-drag-handle');
-    makeDraggable(panel, handle);
-
-    const modeBtn = document.getElementById('tm-mode-btn');
-    const themeBtn = document.getElementById('tm-theme-btn');
-    const collapseBtn = document.getElementById('tm-collapse-btn');
-    const stat1Select = document.getElementById('tm-stat1-select');
-    const stat1Input = document.getElementById('tm-stat1-val');
-    const stat2Select = document.getElementById('tm-stat2-select');
-    const stat2Input = document.getElementById('tm-stat2-val');
-    const searchWrap = document.getElementById('tm-search-box-wrap');
-    const panelSearch = document.getElementById('tm-panel-search');
-    const clearBtn = document.getElementById('tm-clear-btn');
-    const searchAgainBtn = document.getElementById('tm-search-again-btn');
-    const autoCheckbox = document.getElementById('tm-auto-refresh-chk');
-    const priceSortBtn = document.getElementById('tm-price-sort-btn');
-
-    restoreSavedSearch();
-
-    modeBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const nextMode = currentBgMode === 'light' ? 'dark' : 'light';
-      applyTheme(currentThemeName, nextMode, true);
-    });
-
-    themeBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      applyTheme(getNextThemeName(currentThemeName), currentBgMode, true);
-    });
-
-    collapseBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      applyCollapseState(!isCollapsed, true);
-    });
-
-    function clampAndSave() {
-      if (stat1Input.value !== '') {
-        const n1 = Number(stat1Input.value);
-        if (!Number.isNaN(n1)) {
-          if (n1 < 1) stat1Input.value = '1';
-          if (n1 > 20) stat1Input.value = '20';
-        }
-      }
-      if (stat2Input.value !== '') {
-        const n2 = Number(stat2Input.value);
-        if (!Number.isNaN(n2)) {
-          if (n2 < 1) stat2Input.value = '1';
-          if (n2 > 10) stat2Input.value = '10';
-        }
-      }
-      saveCurrentSearch();
-      evaluateMatchesAndCounter();
+    if (prefs.pos) {
+      panel.style.right = 'auto';
+      panel.style.left = `${Math.max(0, Math.min(prefs.pos.x, window.innerWidth - 200))}px`;
+      panel.style.top = `${Math.max(0, Math.min(prefs.pos.y, window.innerHeight - 60))}px`;
     }
+    applyTheme();
+    makeDraggable(panel, $('tm-kfm-drag-handle'));
+    bindPanel(panel);
+    render();
+    restartAuto();
+  }
 
-    stat1Select.addEventListener('change', () => {
-      syncAttackStatWithPrimary(stat1Select.value);
-      saveCurrentSearch();
-      evaluateMatchesAndCounter();
-    });
-
-    stat2Select.addEventListener('change', () => {
-      saveCurrentSearch();
-      evaluateMatchesAndCounter();
-    });
-
-    [stat1Input, stat2Input].forEach((el) => {
-      el.addEventListener('input', clampAndSave);
-    });
-
-    panelSearch.addEventListener('click', () => showSearchHistory(true));
-
-    panelSearch.addEventListener('focus', () => {
-      showSearchHistory(true);
-      if (searchWrap) {
-        searchWrap.style.borderColor = UI.sky;
-        searchWrap.style.boxShadow = `0 0 12px ${UI.skySoft}`;
+  function bindPanel(panel) {
+    panel.addEventListener('click', (e) => {
+      const el = e.target.closest('button, .item');
+      if (!el) return;
+      if (el.dataset.tab) activeTab = el.dataset.tab;
+      else if (el.dataset.unfav) return toggleFavorite(el.dataset.unfav);
+      else if (el.dataset.fav) {
+        // The site search does not know suffixes such as "(STR)".
+        prefs.item = el.dataset.fav;
+        prefs.query = el.dataset.fav.replace(/\s*\((STR|DEX|INT|LUK)\)$/i, '');
+        $('tm-panel-search').value = prefs.query;
+        activeTab = 'search';
+        selected = new Set();
+        runSearch();
+      } else if (el.dataset.open) return openListing(listings.find((l) => l.id === el.dataset.open));
+      else if (el.dataset.row) return toggleRow(el.dataset.row);
+      else if (el.id === 'tm-mode-btn') {
+        prefs.bgMode = prefs.bgMode === 'dark' ? 'light' : 'dark';
+        applyTheme();
+        renderAllRows();
+      } else if (el.id === 'tm-theme-btn') {
+        prefs.theme = getNextThemeName(prefs.theme);
+        applyTheme();
+        renderAllRows();
+      } else if (el.id === 'tm-collapse-btn') prefs.collapsed = !prefs.collapsed;
+      else if (el.id === 'tm-search-btn') return runSearch();
+      else if (el.id === 'tm-search-reset') {
+        Object.assign(prefs, { query: '', val1: '', val2: '' });
+        $('tm-panel-search').value = $('tm-val1').value = $('tm-val2').value = '';
+      } else if (el.id === 'tm-star') return toggleFavorite(prefs.item);
+      else if (el.id === 'tm-apply') {
+        autoSelect();
+        if (!Number(prefs.qty)) flash('Type a QTY first.');
+      } else if (el.id === 'tm-list-reset') {
+        prefs.qty = $('tm-qty').value = '';
+        selected = new Set();
       }
+      save();
+      render();
     });
 
-    panelSearch.addEventListener('blur', () => {
-      showSearchHistory(false);
-      if (searchWrap) {
-        searchWrap.style.borderColor = UI.borderStrong;
-        searchWrap.style.boxShadow = 'none';
-      }
+    panel.addEventListener('input', (e) => {
+      if (e.target.id === 'tm-panel-search') prefs.query = e.target.value;
+      if (e.target.id === 'tm-qty') prefs.qty = e.target.value.replace(/\D/g, '');
+      save();
+      if (e.target.id === 'tm-qty') render();
     });
 
-    panelSearch.addEventListener('input', () => {
-      if (document.activeElement === panelSearch) showSearchHistory(true, panelSearch.value);
-      const pageInput = document.querySelector(SEARCH_INPUT_SELECTOR);
-      if (pageInput) {
-        setReactInputValue(pageInput, panelSearch.value);
-      }
-      saveCurrentSearch();
-      updateListTitleLabel();
+    panel.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      if (e.target.id === 'tm-panel-search') runSearch();
+      if (e.target.id === 'tm-qty') $('tm-apply').click();
     });
 
-    panelSearch.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' || e.key === 'Enter') showSearchHistory(false);
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        triggerSearchAgain(false);
-      }
+    panel.addEventListener('change', (e) => {
+      const { id, value, checked } = e.target;
+      if (id === 'tm-item') prefs.item = value;
+      else if (id === 'tm-stat1') {
+        prefs.stat1 = value;
+        prefs.stat2 = value === 'INT' ? 'Magic ATT' : 'Weapon ATT';
+        $('tm-stat2').value = prefs.stat2;
+      } else if (id === 'tm-stat2') prefs.stat2 = value;
+      else if (id === 'tm-val1') prefs.val1 = value;
+      else if (id === 'tm-val2') prefs.val2 = value;
+      else if (id === 'tm-ignore') prefs.ignoreSmall = checked;
+      else if (id === 'tm-auto') {
+        prefs.autoRefresh = checked;
+        restartAuto();
+      } else return;
+      if (id === 'tm-item') selected = new Set();
+      else if (id !== 'tm-auto' && selected.size) autoSelect();
+      save();
+      render();
     });
 
-    const mainSearchInput = document.querySelector(SEARCH_INPUT_SELECTOR);
-    if (mainSearchInput) {
-      mainSearchInput.addEventListener('input', () => {
-        if (document.activeElement !== panelSearch) {
-          panelSearch.value = mainSearchInput.value;
-        }
-        saveCurrentSearch();
-        updateListTitleLabel();
-      });
-    }
-
-    clearBtn.addEventListener('click', () => {
-      stat1Input.value = '';
-      stat2Input.value = '';
-      matchCursor = -1;
-      lastFilterSignature = '';
-      saveCurrentSearch();
-      evaluateMatchesAndCounter();
-    });
-
-    searchAgainBtn.addEventListener('click', () => triggerSearchAgain(false));
-
-    const lowHighChk = document.getElementById('tm-low-high-chk');
-    lowHighChk.addEventListener('change', () => {
-      saveCurrentSearch();
-      defaultSortApplied = setSiteSort(lowHighChk.checked ? 'price_asc' : 'relevance');
-    });
-
-    autoCheckbox.addEventListener('change', () => {
-      setAutoRefreshEnabled(autoCheckbox.checked, true);
-    });
-
-    panel.querySelectorAll('.tm-top-search-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const q = btn.getAttribute('data-query');
-        if (q) runSearchWithQuery(q);
-      });
-    });
-
-    priceSortBtn.addEventListener('click', () => {
-      sortOrder = sortOrder === 'asc' ? 'desc' : 'asc';
-      matchCursor = -1;
-      updateSortButtonUI();
-      saveCurrentSearch();
-      evaluateMatchesAndCounter();
+    $('tm-kfm-drag-handle').addEventListener('mousedown', () => {
+      document.addEventListener(
+        'mouseup',
+        () => {
+          if (panel.style.left) prefs.pos = { x: parseInt(panel.style.left, 10), y: parseInt(panel.style.top, 10) };
+          save();
+        },
+        { once: true }
+      );
     });
   }
 
-  function setSiteSort(value) {
-    const select = Array.from(document.querySelectorAll('.kfm-filters select.k-select')).find((el) =>
-      Array.from(el.options).some((o) => o.value === value)
-    );
-    if (!select) return false;
-    if (select.value !== value) {
-      Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set.call(select, value);
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    return true;
+  function render() {
+    if (!$('tm-kfm-filter-menu')) return;
+    $('tm-kfm-body').style.display = prefs.collapsed ? 'none' : '';
+    $('tm-footer').style.display = prefs.collapsed ? 'none' : '';
+    $('tm-collapse-btn').textContent = prefs.collapsed ? '+' : '−';
+    document.querySelectorAll('#tm-kfm-filter-menu [data-tab]').forEach((t) => t.classList.toggle('on', t.dataset.tab === activeTab));
+    $('tm-tab-search').hidden = activeTab !== 'search';
+    $('tm-tab-favorite').hidden = activeTab !== 'favorite';
+
+    const favs = readStore(FAV_KEY);
+    const favNames = Object.keys(favs);
+    $('tm-fav-count').textContent = favNames.length;
+    $('tm-tab-favorite').innerHTML =
+      favNames
+        .map((n) => `<div class="fav"><button type="button" class="gold" data-unfav="${escapeHtml(n)}" title="Remove favorite">★</button><button type="button" class="name" data-fav="${escapeHtml(n)}">${escapeHtml(n)}</button><span class="gold">${favs[n] === null ? '—' : `♫ ${fmt(favs[n])} PP`}</span></div>`)
+        .join('') || '<small>Star an item in Market Stock Listings to save it here.</small>';
+
+    const names = itemNames();
+    if (prefs.item && !names.includes(prefs.item)) names.unshift(prefs.item);
+    $('tm-item').innerHTML = names.length ? options(names.map((n) => [n, n]), prefs.item) : '<option value="">Search to load items</option>';
+    const isFav = prefs.item in favs;
+    $('tm-star').textContent = isFav ? '★' : '☆';
+    $('tm-star').className = isFav ? 'gold' : '';
+
+    const rows = visibleListings();
+    const { plan, got, want } = purchasePlan(rows);
+    $('tm-stock').textContent = fmt(rows.reduce((sum, l) => sum + l.qty, 0));
+    const buy = $('tm-buy');
+    buy.textContent = want ? `${fmt(Math.min(got, want))} / ${fmt(want)}` : '—';
+    buy.className = `big ${want ? (got >= want ? 'ok' : 'bad') : ''}`;
+    $('tm-count').textContent = `${rows.length} Seller Listing${rows.length === 1 ? '' : 's'}`;
+    $('tm-rows').innerHTML =
+      rows
+        .map((l) => {
+          const pick = plan.get(l.id);
+          const stats = l.stats.map((s) => `<small style="display:block;font-weight:400">${escapeHtml(statLabel(s.stat))} +${escapeHtml(s.value)}</small>`).join('');
+          const part = pick && pick.qty < l.qty ? `<small style="display:block">buy ${fmt(pick.qty)}</small>` : '';
+          return `<div class="grid item${pick ? ' on' : ''}" data-row="${escapeHtml(l.id)}">
+<div><div class="row-flex"><button type="button" class="link" data-open="${escapeHtml(l.id)}" title="Show in market table">↗</button><span>${escapeHtml(l.seller)}</span></div><span class="loc">CH${pad(l.ch)} FM${pad(l.fm)}</span>${stats}</div>
+<span>${fmt(l.qty)}${part}</span><span class="u">${fmt(l.unit)}</span><span class="gold">${fmt(pick ? pick.cost : l.bundles * l.price)}</span></div>`;
+        })
+        .join('') || `<div style="padding:12px;border-top:1px solid var(--ln)"><small>${hasData ? 'No sellers match these filters.' : 'Press Search to load listings.'}</small></div>`;
+
+    // Cost divided by items bought (partial bundles count in full).
+    const cost = [...plan.values()].reduce((sum, p) => sum + p.cost, 0);
+    $('tm-total').textContent = got ? `♫ ${fmt(cost)} PP` : '—';
+    $('tm-avg').textContent = got ? `♫ ${fmt(cost / got)} PP` : '—';
+    tick();
   }
 
-  // Runs once per page load, so a later manual choice is left alone.
-  function applyDefaultSort() {
-    const chk = document.getElementById('tm-low-high-chk');
-    if (defaultSortApplied || !chk || !chk.checked) return;
-    defaultSortApplied = setSiteSort('price_asc');
-  }
-
+  /* ---------- page ---------- */
   function schedule() {
-    if (!isMarketPage()) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      createFilterMenu();
+      createPanel();
       renderAllRows();
       applyDefaultSort();
     }, 150);
   }
 
-  function onPageMutation(mutations) {
-    const panel = document.getElementById('tm-kfm-filter-menu');
-    // Ignore the helper's own panel updates (countdown, counter, match list).
-    if (panel && mutations.every((m) => panel.contains(m.target))) return;
+  function renderAllRows() {
+    if (observer) observer.disconnect();
+    try {
+      bindGemHoverCapture();
+      document.querySelectorAll(TABLE_SELECTOR).forEach((row) => {
+        if (row.closest('.kfm-scs-tip, .kfm-gems-tip')) return;
+        const itemCell = row.querySelector('.kfm-item') || row.querySelector('td') || row;
+        const trigger = row.querySelector(ITEM_SELECTOR) || row.querySelector('td') || row;
+        const data = findScrollData(trigger) || findScrollData(row);
+        resetRowIfChanged(row, data);
+        renderUnifiedCardForRow(row, itemCell, data);
+      });
+      syncActiveGemTooltipToRow();
+    } finally {
+      if (observer) observer.observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+  function start() {
+    observer = new MutationObserver((mutations) => {
+      const panel = $('tm-kfm-filter-menu');
+      if (panel && mutations.every((m) => panel.contains(m.target))) return;
+      schedule();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
     schedule();
   }
 
-  observer = new MutationObserver(onPageMutation);
-  observer.observe(document.body, { childList: true, subtree: true });
-  schedule();
+  hookNetwork();
+  if (document.body) start();
+  else document.addEventListener('DOMContentLoaded', start);
 })();
