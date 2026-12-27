@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMarket Helper Pro v6.5
+// @name         KuroMarket Helper Pro v6.6
 // @namespace    http://tampermonkey.net/
-// @version      6.5
+// @version      6.6
 // @description  Market listings, favorites, cheapest-seller planner and CH/FM gem cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1059,6 +1059,9 @@
   // One-time reset of stat values carried over from the old helper.
   if (prefs.saved !== 6.1) Object.assign(prefs, { val1: '', val2: '', saved: 6.1 });
 
+  // Market Stock Listings starts empty on every page load.
+  Object.assign(prefs, { item: '', qty: '' });
+
   let listings = [];
   let hasData = false;
   let selected = new Set(); // listing ids, in the order they were picked
@@ -1393,7 +1396,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     panel.id = 'tm-kfm-filter-menu';
     panel.innerHTML = `
 <header id="tm-kfm-drag-handle">
-  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v6.5</span></div>
+  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v6.6</span></div>
   <div class="row-flex"><button type="button" id="tm-mode-btn" title="Black / white"></button><button type="button" id="tm-theme-btn"></button><button type="button" id="tm-collapse-btn" title="Collapse"></button></div>
 </header>
 <main id="tm-kfm-body">
