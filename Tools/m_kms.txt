@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMarket Helper Pro v6.3
+// @name         KuroMarket Helper Pro v6.4
 // @namespace    http://tampermonkey.net/
-// @version      6.3
+// @version      6.4
 // @description  Market listings, favorites, cheapest-seller planner and CH/FM gem cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1358,8 +1358,8 @@ ${P} .item.on .u,${P} .ok{color:var(--ok)}
 ${P} .u,${P} .link{color:var(--p)}
 ${P} .who{display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding:2px 0}
 ${P} .who small+small{margin-top:-4px}
-${P} button.open{width:30px;height:30px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border:1px solid var(--ln);border-radius:8px;background:var(--field)}
-${P} button.open:hover{border-color:var(--p);background:var(--bg)}
+${P} button.open{width:15px;height:15px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border:0;background:none}
+${P} button.open:hover{color:var(--tx)}
 ${P} .gold{color:var(--g)}
 ${P} .bad{color:#f87171}
 ${P} .fav{display:flex;align-items:center;gap:8px;padding:5px 8px;background:var(--field);border:1px solid var(--ln);border-radius:8px}
@@ -1392,7 +1392,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     panel.id = 'tm-kfm-filter-menu';
     panel.innerHTML = `
 <header id="tm-kfm-drag-handle">
-  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v6.3</span></div>
+  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v6.4</span></div>
   <div class="row-flex"><button type="button" id="tm-mode-btn" title="Black / white"></button><button type="button" id="tm-theme-btn"></button><button type="button" id="tm-collapse-btn" title="Collapse"></button></div>
 </header>
 <main id="tm-kfm-body">
@@ -1552,6 +1552,14 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     list.scrollTop = scrollTop;
   }
 
+  // Red to green by how much of the wanted QTY is available. Green only at 100%.
+  function buyColor(ratio) {
+    const steps = [1, 0.75, 0.6, 0.45, 0.3, 0.15, 0];
+    const dark = ['#34D399', '#A3E635', '#FDE047', '#FBBF24', '#FB923C', '#FF6B4A', '#EF4444'];
+    const light = ['#047857', '#4D7C0F', '#A16207', '#B45309', '#C2410C', '#D9381E', '#B91C1C'];
+    return (prefs.bgMode === 'dark' ? dark : light)[steps.findIndex((step) => ratio >= step)];
+  }
+
   function render() {
     if (!$('tm-kfm-filter-menu')) return;
     $('tm-kfm-body').style.display = prefs.collapsed ? 'none' : '';
@@ -1581,7 +1589,8 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     $('tm-stock').textContent = fmt(rows.reduce((sum, l) => sum + l.qty, 0));
     const buy = $('tm-buy');
     buy.textContent = want ? `${fmt(Math.min(got, want))} / ${fmt(want)}` : '—';
-    buy.className = `big ${want ? (got >= want ? 'ok' : 'bad') : ''}`;
+    buy.className = 'big';
+    buy.style.color = want ? buyColor(got / want) : '';
     $('tm-count').textContent = `${rows.length} Seller Listing${rows.length === 1 ? '' : 's'}`;
     const listTop = $('tm-rows').scrollTop;
     $('tm-rows').innerHTML =
