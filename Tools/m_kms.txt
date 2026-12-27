@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMarket Helper Pro v6.6
+// @name         KuroMarket Helper Pro v6.7
 // @namespace    http://tampermonkey.net/
-// @version      6.6
+// @version      6.7
 // @description  Market listings, favorites, cheapest-seller planner and CH/FM gem cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1396,7 +1396,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     panel.id = 'tm-kfm-filter-menu';
     panel.innerHTML = `
 <header id="tm-kfm-drag-handle">
-  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v6.6</span></div>
+  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v6.7</span></div>
   <div class="row-flex"><button type="button" id="tm-mode-btn" title="Black / white"></button><button type="button" id="tm-theme-btn"></button><button type="button" id="tm-collapse-btn" title="Collapse"></button></div>
 </header>
 <main id="tm-kfm-body">
@@ -1593,12 +1593,12 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     return `${all} seller(s) hidden by your stat filters or Ignore 1-10 QTY. Set the stats to Any or untick it.`;
   }
 
-  // Show 5 sellers at a time; the rest scroll.
+  // Show 3 sellers at a time; the rest scroll.
   function fitRows(scrollTop) {
     const list = $('tm-rows');
     list.style.maxHeight = '';
-    const fifth = list.children[4];
-    if (fifth && list.children.length > 5 && fifth.offsetHeight) {
+    const fifth = list.children[2];
+    if (fifth && list.children.length > 3 && fifth.offsetHeight) {
       list.style.maxHeight = `${fifth.offsetTop + fifth.offsetHeight - list.offsetTop}px`;
     }
     list.scrollTop = scrollTop;
