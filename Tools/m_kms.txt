@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMarket Helper Pro v6.9
+// @name         KuroMarket Helper Pro v7.0
 // @namespace    http://tampermonkey.net/
-// @version      6.9
+// @version      7.0
 // @description  Market listings, favorites, cheapest-seller planner and CH/FM gem cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1353,7 +1353,7 @@ ${P} .split{display:grid;grid-template-columns:1fr 1fr;text-align:center;border-
 ${P} .split>div{padding:8px}
 ${P} .split>div+div{border-left:1px solid var(--ln)}
 ${P} .big{display:block;font:700 20px/26px 'Space Grotesk',system-ui,sans-serif}
-${P} .grid{display:grid;grid-template-columns:minmax(0,1fr) 48px 78px 94px;gap:6px;padding:8px 10px;text-align:right;align-items:center;font-weight:600;white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
+${P} .grid{display:grid;grid-template-columns:minmax(0,1fr) 62px 92px 94px;gap:6px;padding:8px 10px;text-align:right;align-items:center;font-weight:600;white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
 ${P} .grid>:first-child{text-align:left}
 ${P} .item{border-top:1px solid var(--ln);border-left:3px solid transparent;cursor:pointer}
 ${P} .item.on{border-left-color:var(--ok);background:${UI.emeraldSoft}}
@@ -1401,7 +1401,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     panel.id = 'tm-kfm-filter-menu';
     panel.innerHTML = `
 <header id="tm-kfm-drag-handle">
-  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v6.9</span></div>
+  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v7.0</span></div>
   <div class="row-flex"><button type="button" id="tm-mode-btn" title="Black / white"></button><button type="button" id="tm-theme-btn"></button><button type="button" id="tm-collapse-btn" title="Collapse"></button></div>
 </header>
 <main id="tm-kfm-body">
@@ -1429,7 +1429,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
       </div>
       <div class="split"><div><small>Available Stock</small><span class="big" id="tm-stock">0</span></div><div><small>Available For Purchase</small><span class="big" id="tm-buy">—</span></div></div>
       <div class="row-flex" style="justify-content:space-between;padding:8px 10px;border-top:1px solid var(--ln)"><strong class="link" id="tm-count"></strong><label class="row-flex"><input type="checkbox" id="tm-ignore"${prefs.ignoreSmall ? ' checked' : ''}>Ignore 1-10 QTY</label></div>
-      <div class="grid" style="border-top:1px solid var(--ln);font-size:12px;color:var(--mu)"><span>Seller/Stats</span><span>QTY</span><span>U.Price</span><span>SubTotal</span></div>
+      <div class="grid" style="border-top:1px solid var(--ln);font-size:12px;color:var(--mu)"><span>Seller/Stats</span><span>QTY</span><span>Unit Price</span><span>SubTotal</span></div>
       <div id="tm-rows"></div>
     </div>
   </section>
