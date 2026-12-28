@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMarket Helper Pro v7.3
+// @name         KuroMarket Helper Pro v7.4
 // @namespace    http://tampermonkey.net/
-// @version      7.3
+// @version      7.4
 // @description  Market listings, favorites, cheapest-seller planner and CH/FM gem cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1062,6 +1062,8 @@
   // Market Stock Listings starts empty on every page load.
   Object.assign(prefs, { item: '', qty: '' });
 
+  if (prefs.ignoreQty === undefined) prefs.ignoreQty = '10';
+
   let listings = [];
   let itemCleared = false; // set by Reset, until an item is chosen again
   let hasData = false;
@@ -1192,7 +1194,7 @@
     const has = (l, stat, min) => !min || !l.stats.length || l.stats.some((s) => stat.includes(statLabel(s.stat)) && Number(s.value) >= min);
     return listings
       .filter((l) => l.name === prefs.item && has(l, ['STR', 'DEX', 'INT', 'LUK'], min1) && has(l, ['Weapon ATT', 'Magic ATT'], min2))
-      .filter((l) => !prefs.ignoreSmall || l.qty > 10)
+      .filter((l) => !prefs.ignoreSmall || l.qty > (Number(prefs.ignoreQty) || 0))
       .sort((a, b) => {
         const ra = gemRank(a);
         const rb = gemRank(b);
@@ -1423,6 +1425,12 @@ ${P} #tm-resize{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor
 ${P} #tm-rows-grip{position:absolute;bottom:0;left:50%;margin-left:-40px;width:80px;height:12px;cursor:ns-resize}
 ${P} #tm-rows-grip::after{content:'';position:absolute;left:18px;right:18px;bottom:3px;height:4px;border-radius:4px;background:var(--p);opacity:.8}
 ${P} #tm-star{margin-left:-6px}
+${P} .find{position:relative}
+${P} .find svg{position:absolute;left:10px;top:50%;margin-top:-7px;color:var(--p);pointer-events:none}
+${P} .find input{padding-left:33px}
+${P} #tm-tab-favorite{gap:6px;max-height:196px;overflow-y:auto;scrollbar-width:thin}
+${P} .fav{flex-shrink:0}
+${P} .fav .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size:12px;text-align:center}
 `;
     $('tm-mode-btn').textContent = dark ? '☀' : '☾';
@@ -1442,7 +1450,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     panel.id = 'tm-kfm-filter-menu';
     panel.innerHTML = `
 <header id="tm-kfm-drag-handle">
-  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v7.3</span></div>
+  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v7.4</span></div>
   <div class="row-flex"><button type="button" id="tm-mode-btn" title="Black / white"></button><button type="button" id="tm-theme-btn"></button><button type="button" id="tm-collapse-btn" title="Collapse"></button></div>
 </header>
 <main id="tm-kfm-body">
@@ -1450,7 +1458,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     <div class="tabs"><button type="button" class="tab" data-tab="search">Market Stock Search</button><button type="button" class="tab" data-tab="favorite">★ Favorite (<span id="tm-fav-count">0</span>)</button></div>
     <div class="box">
       <div class="pad" id="tm-tab-search">
-        <input id="tm-panel-search" type="search" autocomplete="off" placeholder="Item Name or ID, e.g. AbsoLab" value="${escapeHtml(prefs.query)}">
+        <div class="find"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="tm-panel-search" type="search" autocomplete="off" placeholder="Item Name or ID, e.g. AbsoLab" value="${escapeHtml(prefs.query)}"></div>
         <div class="btns"><button type="button" class="go" id="tm-search-btn">Search</button><button type="button" class="sec" id="tm-search-reset">Reset</button></div>
         <div class="opts">
           <fieldset><legend>Scroll Options</legend>
@@ -1474,7 +1482,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
         <div class="btns"><button type="button" class="go" id="tm-apply">Apply Filters</button><button type="button" class="sec" id="tm-list-reset">Reset</button></div>
       </div>
       <div class="split"><div><small>Available Stock</small><span class="big" id="tm-stock">0</span></div><div><small>Available For Purchase</small><span class="big" id="tm-buy">—</span></div></div>
-      <div class="row-flex" style="justify-content:space-between;padding:8px 10px;border-top:1px solid var(--ln)"><strong class="link" id="tm-count"></strong><label class="row-flex"><input type="checkbox" id="tm-ignore"${prefs.ignoreSmall ? ' checked' : ''}>Ignore 1-10 QTY</label></div>
+      <div class="row-flex" style="justify-content:space-between;padding:8px 10px;border-top:1px solid var(--ln)"><strong class="link" id="tm-count"></strong><div class="row-flex"><label class="row-flex"><input type="checkbox" id="tm-ignore"${prefs.ignoreSmall ? ' checked' : ''}>Ignore QTY</label><input id="tm-ignore-qty" type="text" inputmode="numeric" aria-label="Hide sellers with this QTY or less" title="Hide sellers with this QTY or less" value="${escapeHtml(prefs.ignoreQty)}" style="width:66px;padding:3px 6px;text-align:center"></div></div>
       <div class="grid" style="border-top:1px solid var(--ln);font-size:12px;color:var(--mu)"><span>Seller/Stats</span><span>QTY</span><span>Unit Price</span><span>SubTotal</span></div>
       <div id="tm-rows"></div>
     </div>
@@ -1637,6 +1645,11 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
 
     panel.addEventListener('input', (e) => {
       if (e.target.id === 'tm-panel-search') prefs.query = e.target.value;
+      if (e.target.id === 'tm-ignore-qty') {
+        prefs.ignoreQty = e.target.value = e.target.value.replace(/\D/g, '');
+        if (selected.size) autoSelect();
+        render();
+      }
       if (e.target.id === 'tm-qty') prefs.qty = e.target.value.replace(/\D/g, '');
       save();
       if (e.target.id === 'tm-qty') render();
@@ -1689,7 +1702,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     if (!prefs.item) return 'Choose an item to see its sellers.';
     const all = listings.filter((l) => l.name === prefs.item).length;
     if (!all) return 'This item is not in the latest search. Choose another or search again.';
-    return `${all} seller(s) hidden by your stat filters or Ignore 1-10 QTY. Set the stats to Any or untick it.`;
+    return `${all} seller(s) hidden by your stat filters or Ignore QTY. Set the stats to Any or untick it.`;
   }
 
   // Show the chosen number of sellers; the rest scroll.
@@ -1724,10 +1737,13 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     const favs = readStore(FAV_KEY);
     const favNames = Object.keys(favs);
     $('tm-fav-count').textContent = favNames.length;
+    const favTop = $('tm-tab-favorite').scrollTop;
     $('tm-tab-favorite').innerHTML =
       favNames
         .map((n) => `<div class="fav"><button type="button" class="gold" data-unfav="${escapeHtml(n)}" title="Remove favorite">★</button><button type="button" class="name" data-fav="${escapeHtml(n)}">${escapeHtml(n)}</button><span class="gold">${favs[n] === null ? '—' : `♫ ${fmt(favs[n])} PP`}</span></div>`)
         .join('') || '<small>Star an item in Market Stock Listings to save it here.</small>';
+
+    $('tm-tab-favorite').scrollTop = favTop;
 
     const names = itemNames();
     if (prefs.item && !names.includes(prefs.item)) names.unshift(prefs.item);
