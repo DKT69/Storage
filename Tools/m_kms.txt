@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMarket Helper Pro v7.0
+// @name         KuroMarket Helper Pro v7.3
 // @namespace    http://tampermonkey.net/
-// @version      7.0
+// @version      7.3
 // @description  Market listings, favorites, cheapest-seller planner and CH/FM gem cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1063,6 +1063,7 @@
   Object.assign(prefs, { item: '', qty: '' });
 
   let listings = [];
+  let itemCleared = false; // set by Reset, until an item is chosen again
   let hasData = false;
   let selected = new Set(); // listing ids, in the order they were picked
   let activeTab = 'search';
@@ -1109,6 +1110,7 @@
       qty: bundles * perBundle,
       unit: price / perBundle,
       stats: Array.isArray(stats) ? stats.filter((s) => s && s.stat) : [],
+      gems: ((raw.superiorGems && raw.superiorGems.sockets) || []).filter((g) => g && g.socket),
     };
   }
 
@@ -1119,7 +1121,7 @@
     hasData = true;
     updateFavoritePrices();
     const names = itemNames();
-    if (!names.includes(prefs.item)) prefs.item = names[0] || prefs.item;
+    if (!itemCleared && !names.includes(prefs.item)) prefs.item = names[0] || prefs.item;
     selected = new Set();
     if (Number(prefs.qty) > 0) autoSelect();
     if ($('tm-kfm-filter-menu')) render();
@@ -1156,16 +1158,47 @@
     };
   }
 
+  const GEM_SOCKETS = [1, 3, 5];
+  const chosenGems = () => GEM_SOCKETS.filter((n) => Number(prefs['gem' + n]));
+
+  // 0 = exactly the chosen rolls, 1 = higher, 2 = does not match.
+  function gemRank(l) {
+    let rank = 0;
+    for (const n of chosenGems()) {
+      const gem = l.gems.find((g) => Number(g.socket) === n);
+      const roll = gem ? Number(gem.roll) : 0;
+      const want = Number(prefs['gem' + n]);
+      if (roll < want) return 2;
+      if (roll > want) rank = 1;
+    }
+    return rank;
+  }
+
+  function gemLine(gem) {
+    const names = (gem.stats || []).map((s) => s.stat);
+    const all = ['STR', 'DEX', 'INT', 'LUK'].every((n) => names.includes(n));
+    return `Soc ${gem.socket}: +${gem.roll} ${all ? 'A.Stats' : names.join('/')}`;
+  }
+
+  // Sockets 1, 3, 5 first, then 2 and 4.
+  const gemLines = (l) =>
+    [1, 3, 5, 2, 4].map((n) => l.gems.find((g) => Number(g.socket) === n)).filter(Boolean).map(gemLine);
+
   const itemNames = () => [...new Set(listings.map((l) => l.name))].sort((a, b) => a.localeCompare(b));
 
   function visibleListings() {
     const min1 = Number(prefs.val1) || 0;
     const min2 = Number(prefs.val2) || 0;
-    const has = (l, stat, min) => !min || !l.stats.length || l.stats.some((s) => statLabel(s.stat) === stat && Number(s.value) >= min);
+    const has = (l, stat, min) => !min || !l.stats.length || l.stats.some((s) => stat.includes(statLabel(s.stat)) && Number(s.value) >= min);
     return listings
-      .filter((l) => l.name === prefs.item && has(l, prefs.stat1, min1) && has(l, prefs.stat2, min2))
+      .filter((l) => l.name === prefs.item && has(l, ['STR', 'DEX', 'INT', 'LUK'], min1) && has(l, ['Weapon ATT', 'Magic ATT'], min2))
       .filter((l) => !prefs.ignoreSmall || l.qty > 10)
-      .sort((a, b) => a.unit - b.unit || b.qty - a.qty);
+      .sort((a, b) => {
+        const ra = gemRank(a);
+        const rb = gemRank(b);
+        // Non-matching sellers keep the market's order.
+        return ra - rb || (ra === 2 ? 0 : a.unit - b.unit || b.qty - a.qty);
+      });
   }
 
   // What each selected row contributes: only what is still needed, in whole bundles.
@@ -1193,6 +1226,7 @@
     let got = 0;
     for (const l of visibleListings()) {
       if (!want || got >= want) break;
+      if (gemRank(l) === 2) continue;
       selected.add(l.id);
       got += l.qty;
     }
@@ -1346,7 +1380,13 @@ ${P} .btns{display:grid;grid-template-columns:3fr 1fr;gap:8px}
 ${P} .go,${P} .sec{padding:7px;border-radius:8px;font-weight:600;font-size:13px}
 ${P} .go{background:var(--p);color:var(--on)}
 ${P} .sec{background:var(--field);border:1px solid var(--ln)}
-${P} .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+${P} .opts{display:grid;grid-template-columns:2fr 3fr;gap:8px}
+${P} .opts fieldset{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:5px;border:1px solid var(--ln);border-radius:10px;padding:4px 7px 8px}
+${P} .opts legend{font-size:12px;font-weight:600;color:var(--p);padding:0 4px}
+${P} .opts label{display:block;font-size:11px;white-space:nowrap;text-align:center}
+${P} .opts select{padding:6px 2px 6px 5px}
+${P} .two{display:flex;gap:14px}
+${P} .two>div{width:72px}
 ${P} .stat{display:grid;grid-template-columns:1fr 66px;gap:4px}
 ${P} small,${P} label{font-size:12px;line-height:16px;color:var(--mu)}
 ${P} .split{display:grid;grid-template-columns:1fr 1fr;text-align:center;border-top:1px solid var(--ln)}
@@ -1382,6 +1422,7 @@ ${P} footer img{width:18px;height:18px;object-fit:contain}
 ${P} #tm-resize{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;opacity:.8;background:linear-gradient(135deg,transparent 50%,var(--p) 50%,var(--p) 60%,transparent 60%,transparent 72%,var(--p) 72%,var(--p) 82%,transparent 82%)}
 ${P} #tm-rows-grip{position:absolute;bottom:0;left:50%;margin-left:-40px;width:80px;height:12px;cursor:ns-resize}
 ${P} #tm-rows-grip::after{content:'';position:absolute;left:18px;right:18px;bottom:3px;height:4px;border-radius:4px;background:var(--p);opacity:.8}
+${P} #tm-star{margin-left:-6px}
 ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size:12px;text-align:center}
 `;
     $('tm-mode-btn').textContent = dark ? '☀' : '☾';
@@ -1401,7 +1442,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     panel.id = 'tm-kfm-filter-menu';
     panel.innerHTML = `
 <header id="tm-kfm-drag-handle">
-  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v7.0</span></div>
+  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v7.3</span></div>
   <div class="row-flex"><button type="button" id="tm-mode-btn" title="Black / white"></button><button type="button" id="tm-theme-btn"></button><button type="button" id="tm-collapse-btn" title="Collapse"></button></div>
 </header>
 <main id="tm-kfm-body">
@@ -1411,9 +1452,14 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
       <div class="pad" id="tm-tab-search">
         <input id="tm-panel-search" type="search" autocomplete="off" placeholder="Item Name or ID, e.g. AbsoLab" value="${escapeHtml(prefs.query)}">
         <div class="btns"><button type="button" class="go" id="tm-search-btn">Search</button><button type="button" class="sec" id="tm-search-reset">Reset</button></div>
-        <div class="two">
-          <div><label>Primary Stat (1–20)</label><div class="stat"><select id="tm-stat1">${options([['STR', 'STR'], ['DEX', 'DEX'], ['INT', 'INT'], ['LUK', 'LUK']], prefs.stat1)}</select><select id="tm-val1">${options(range(20), prefs.val1)}</select></div></div>
-          <div><label>Attack Stat (1–10)</label><div class="stat"><select id="tm-stat2">${options([['Magic ATT', 'M.ATT'], ['Weapon ATT', 'W.ATT']], prefs.stat2)}</select><select id="tm-val2">${options(range(10), prefs.val2)}</select></div></div>
+        <div class="opts">
+          <fieldset><legend>Scroll Options</legend>
+            <div><label>P.S (1–20)</label><select id="tm-val1">${options(range(20), prefs.val1)}</select></div>
+            <div><label>A.S (1–10)</label><select id="tm-val2">${options(range(10), prefs.val2)}</select></div>
+          </fieldset>
+          <fieldset><legend>Gem Options</legend>
+            ${[[1, 2, 4], [3, 3, 5], [5, 3, 7]].map(([n, lo, hi]) => `<div><label>Soc. ${n} (${lo}~${hi})</label><select id="tm-gem${n}">${options([['', 'Any'], ...Array.from({ length: hi - lo + 1 }, (_, i) => [lo + i, lo + i])], prefs['gem' + n])}</select></div>`).join('')}
+          </fieldset>
         </div>
         <label class="row-flex"><input type="checkbox" id="tm-auto"${prefs.autoRefresh ? ' checked' : ''}><span>Auto Search Again (<span id="tm-auto-countdown">1 Min</span>)</span></label>
       </div>
@@ -1530,6 +1576,13 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     });
   }
 
+  function clearFields(fields) {
+    Object.entries(fields).forEach(([key, id]) => {
+      prefs[key] = '';
+      $(id).value = '';
+    });
+  }
+
   function bindPanel(panel) {
     panel.addEventListener('click', (e) => {
       const el = e.target.closest('button, .item');
@@ -1539,6 +1592,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
       else if (el.dataset.fav) {
         // The site search does not know suffixes such as "(STR)".
         prefs.item = el.dataset.fav;
+        itemCleared = false;
         prefs.query = el.dataset.fav.replace(/\s*\((STR|DEX|INT|LUK)\)$/i, '');
         $('tm-panel-search').value = prefs.query;
         activeTab = 'search';
@@ -1558,7 +1612,8 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
       else if (el.id === 'tm-search-btn') return runSearch();
       else if (el.id === 'tm-search-reset') {
         Object.assign(prefs, { query: '', val1: '', val2: '' });
-        $('tm-panel-search').value = $('tm-val1').value = $('tm-val2').value = '';
+        $('tm-panel-search').value = '';
+        clearFields({ val1: 'tm-val1', val2: 'tm-val2', gem1: 'tm-gem1', gem3: 'tm-gem3', gem5: 'tm-gem5' });
       } else if (el.id === 'tm-star') return toggleFavorite(prefs.item);
       else if (el.id === 'tm-apply') {
         autoSelect();
@@ -1572,6 +1627,8 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
         return;
       } else if (el.id === 'tm-list-reset') {
         prefs.qty = $('tm-qty').value = '';
+        prefs.item = '';
+        itemCleared = true;
         selected = new Set();
       }
       save();
@@ -1593,14 +1650,17 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
 
     panel.addEventListener('change', (e) => {
       const { id, value, checked } = e.target;
-      if (id === 'tm-item') prefs.item = value;
-      else if (id === 'tm-stat1') {
-        prefs.stat1 = value;
-        prefs.stat2 = value === 'INT' ? 'Magic ATT' : 'Weapon ATT';
-        $('tm-stat2').value = prefs.stat2;
-      } else if (id === 'tm-stat2') prefs.stat2 = value;
-      else if (id === 'tm-val1') prefs.val1 = value;
-      else if (id === 'tm-val2') prefs.val2 = value;
+      if (id === 'tm-item') {
+        prefs.item = value;
+        itemCleared = false;
+      }
+      else if (id === 'tm-val1' || id === 'tm-val2') {
+        prefs[id === 'tm-val1' ? 'val1' : 'val2'] = value;
+        if (value) clearFields({ gem1: 'tm-gem1', gem3: 'tm-gem3', gem5: 'tm-gem5' });
+      } else if (/^tm-gem\d$/.test(id)) {
+        prefs[id.slice(3)] = value;
+        if (value) clearFields({ val1: 'tm-val1', val2: 'tm-val2' });
+      }
       else if (id === 'tm-ignore') prefs.ignoreSmall = checked;
       else if (id === 'tm-auto') {
         prefs.autoRefresh = checked;
@@ -1626,6 +1686,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
 
   function emptyReason() {
     if (!hasData) return 'Press Search to load listings.';
+    if (!prefs.item) return 'Choose an item to see its sellers.';
     const all = listings.filter((l) => l.name === prefs.item).length;
     if (!all) return 'This item is not in the latest search. Choose another or search again.';
     return `${all} seller(s) hidden by your stat filters or Ignore 1-10 QTY. Set the stats to Any or untick it.`;
@@ -1670,7 +1731,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
 
     const names = itemNames();
     if (prefs.item && !names.includes(prefs.item)) names.unshift(prefs.item);
-    $('tm-item').innerHTML = names.length ? options(names.map((n) => [n, n]), prefs.item) : '<option value="">Search to load items</option>';
+    $('tm-item').innerHTML = names.length ? options([...(prefs.item ? [] : [['', 'Select item']]), ...names.map((n) => [n, n])], prefs.item) : '<option value="">Search to load items</option>';
     const isFav = prefs.item in favs;
     $('tm-star').textContent = isFav ? '★' : '☆';
     $('tm-star').className = isFav ? 'gold' : '';
@@ -1688,7 +1749,11 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
       rows
         .map((l) => {
           const pick = plan.get(l.id);
-          const stats = l.stats.map((s) => `<small style="display:block;font-weight:400">${escapeHtml(statLabel(s.stat))} +${escapeHtml(s.value)}</small>`).join('');
+          const lines = [
+            ...(prefs.val1 || prefs.val2 ? l.stats.map((s) => `${statLabel(s.stat)} +${s.value}`) : []),
+            ...gemLines(l),
+          ];
+          const stats = lines.map((t) => `<small style="display:block;font-weight:400">${escapeHtml(t)}</small>`).join('');
           const part = pick && pick.qty < l.qty ? `<small style="display:block">buy ${fmt(pick.qty)}</small>` : '';
           return `<div class="grid item${pick ? ' on' : ''}" data-row="${escapeHtml(l.id)}">
 <div class="who"><div class="row-flex"><button type="button" class="link open" data-open="${escapeHtml(l.id)}" title="Show in market table" aria-label="Show in market table"><svg width="15" height="15" viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M27.500 5h14a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-3 0V10.100L24.600 25.600a1.5 1.5 0 0 1-2.1-2.1L37.900 8H27.500a1.5 1.5 0 0 1 0-3zM12.500 8h10a1.5 1.5 0 0 1 0 3h-10C10 11 8 13 8 15.500v20c0 2.5 2 4.500 4.500 4.500h20c2.500 0 4.500-2 4.500-4.500v-10a1.500 1.500 0 0 1 3 0v10c0 4.100-3.400 7.500-7.500 7.500h-20C8.400 43 5 39.600 5 35.500v-20C5 11.400 8.400 8 12.500 8z"/></svg></button><span class="name" title="${escapeHtml(l.seller)}">${escapeHtml(l.seller)}</span></div><span class="loc">CH${pad(l.ch)} FM${pad(l.fm)}</span>${stats}</div>
