@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMarket Helper Pro v7.4
+// @name         KuroMarket Helper Pro v7.5
 // @namespace    http://tampermonkey.net/
-// @version      7.4
+// @version      7.5
 // @description  Market listings, favorites, cheapest-seller planner and CH/FM gem cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1450,7 +1450,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     panel.id = 'tm-kfm-filter-menu';
     panel.innerHTML = `
 <header id="tm-kfm-drag-handle">
-  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v7.4</span></div>
+  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v7.5</span></div>
   <div class="row-flex"><button type="button" id="tm-mode-btn" title="Black / white"></button><button type="button" id="tm-theme-btn"></button><button type="button" id="tm-collapse-btn" title="Collapse"></button></div>
 </header>
 <main id="tm-kfm-body">
@@ -1491,20 +1491,11 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
 <div id="tm-flash" hidden></div>
 <footer id="tm-footer"><div class="split"><div><small>Weighted Average</small><div class="gold" id="tm-avg">—</div></div><div><small>Total Cost</small><div class="gold" id="tm-total">—</div></div></div></footer>`;
     document.body.appendChild(panel);
-    if (prefs.pos) {
-      panel.style.right = 'auto';
-      panel.style.left = `${Math.max(0, Math.min(prefs.pos.x, window.innerWidth - 200))}px`;
-      panel.style.top = `${Math.max(0, Math.min(prefs.pos.y, window.innerHeight - 60))}px`;
-    }
     applyTheme();
-    setScale(panel, prefs.scale);
-    if (!prefs.pos) {
-      panel.style.right = 'auto';
-      panel.style.left = `${Math.max(0, window.innerWidth - panel.getBoundingClientRect().width - 16)}px`;
-    }
+    keepInView(panel);
     addResizeGrip(panel);
     addRowsGrip(panel);
-    window.addEventListener('resize', () => setScale(panel, prefs.scale));
+    window.addEventListener('resize', () => keepInView(panel));
     makeDraggable(panel, $('tm-kfm-drag-handle'));
     bindPanel(panel);
     render();
@@ -1518,6 +1509,19 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     panel.style.transformOrigin = 'top left';
     panel.style.transform = `scale(${scale})`;
     panel.style.maxHeight = `${(window.innerHeight - 24) / scale}px`;
+  }
+
+  function keepInView(panel) {
+    setScale(panel, prefs.scale);
+    const width = panel.getBoundingClientRect().width;
+    const maxLeft = Math.max(0, window.innerWidth - width);
+    const left = prefs.pos ? prefs.pos.x : maxLeft - 16;
+    const top = prefs.pos ? prefs.pos.y : 12;
+    panel.style.right = 'auto';
+    panel.style.left = `${Math.max(0, Math.min(left, maxLeft))}px`;
+    panel.style.top = `${Math.max(0, Math.min(top, window.innerHeight - 60))}px`;
+    // Fit the height to the space below the top edge.
+    panel.style.maxHeight = `${(window.innerHeight - parseInt(panel.style.top, 10) - 8) / prefs.scale}px`;
   }
 
   function addResizeGrip(panel) {
