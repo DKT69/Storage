@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMarket Helper Pro v7.6
+// @name         KuroMarket Helper Pro v7.7
 // @namespace    http://tampermonkey.net/
-// @version      7.6
+// @version      7.7
 // @description  Market listings, favorites, cheapest-seller planner and CH/FM gem cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1343,7 +1343,7 @@
     UI = PALETTES[name][dark ? 'dark' : 'light'];
     const c = { bg: UI.panelBg, low: UI.surfaceBg, field: UI.inputBg, ln: UI.border, p: UI.sky, on: dark ? '#06121c' : '#fff', tx: UI.text, mu: UI.subtle, g: UI.amber, ok: UI.emerald, edge: UI.borderStrong };
     // Ocean dark uses the exact colours of the new design.
-    if (name === 'ocean' && dark) Object.assign(c, { bg: '#0A1017', low: '#101924', field: '#15202E', ln: '#1E2D3D', p: '#8ED5FF', on: '#00354A', tx: '#E2E8F0', mu: '#94A3B8', g: '#F5C451', ok: '#34D399' });
+    if (name === 'ocean' && dark) Object.assign(c, { bg: '#0A1017', low: '#101924', field: '#15202E', ln: '#1E2D3D', p: '#8ED5FF', on: '#00354A', tx: '#FFFFFF', mu: '#FFFFFF', g: '#F5C451', ok: '#34D399' });
 
     let style = $('tm-kfm-theme-style');
     if (!style) {
@@ -1431,6 +1431,7 @@ ${P} .find input{padding-left:33px}
 ${P} #tm-tab-favorite{gap:6px;max-height:196px;overflow-y:auto;scrollbar-width:thin}
 ${P} .fav{flex-shrink:0}
 ${P} .fav .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+${P} input::placeholder{color:var(--mu);opacity:1}
 ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size:12px;text-align:center}
 `;
     $('tm-mode-btn').textContent = dark ? '☀' : '☾';
@@ -1450,7 +1451,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     panel.id = 'tm-kfm-filter-menu';
     panel.innerHTML = `
 <header id="tm-kfm-drag-handle">
-  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v7.6</span></div>
+  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v7.7</span></div>
   <div class="row-flex"><button type="button" id="tm-mode-btn" title="Black / white"></button><button type="button" id="tm-theme-btn"></button><button type="button" id="tm-collapse-btn" title="Collapse"></button></div>
 </header>
 <main id="tm-kfm-body">
@@ -1656,7 +1657,16 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
         if (selected.size) autoSelect();
         render();
       }
-      if (e.target.id === 'tm-qty') prefs.qty = e.target.value.replace(/\D/g, '');
+      if (e.target.id === 'tm-qty') {
+        const box = e.target;
+        const before = box.value.slice(0, box.selectionStart).replace(/\D/g, '').length;
+        prefs.qty = box.value.replace(/\D/g, '').slice(0, 9);
+        box.value = prefs.qty ? fmt(prefs.qty) : '';
+        // Keep the cursor after the same digit once commas are added.
+        let caret = 0;
+        for (let n = 0; caret < box.value.length && n < before; caret++) if (/\d/.test(box.value[caret])) n++;
+        box.setSelectionRange(caret, caret);
+      }
       save();
       if (e.target.id === 'tm-qty') render();
     });
