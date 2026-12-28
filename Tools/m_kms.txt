@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMarket Helper Pro v6.7
+// @name         KuroMarket Helper Pro v6.8
 // @namespace    http://tampermonkey.net/
-// @version      6.7
+// @version      6.8
 // @description  Market listings, favorites, cheapest-seller planner and CH/FM gem cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1322,7 +1322,7 @@
     const P = '#tm-kfm-filter-menu';
     const vars = Object.entries(c).map(([k, v]) => `--${k}:${v};`).join('');
     style.textContent = `
-${P}{${vars}position:fixed;top:12px;right:16px;width:400px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);z-index:999999;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--tx);border:1px solid var(--edge);border-radius:16px;font:400 14px/20px Geist,system-ui,sans-serif;color-scheme:${dark ? 'dark' : 'light'};box-shadow:${UI.panelAura}}
+${P}{${vars}position:fixed;top:12px;right:16px;width:430px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);z-index:999999;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--tx);border:1px solid var(--edge);border-radius:16px;font:400 14px/20px Geist,system-ui,sans-serif;color-scheme:${dark ? 'dark' : 'light'};box-shadow:${UI.panelAura}}
 ${P} *{box-sizing:border-box;margin:0;padding:0;letter-spacing:normal;text-transform:none;min-height:0;min-width:0}
 ${P} [hidden]{display:none!important}
 ${P} button,${P} input,${P} select{font:inherit;color:inherit;line-height:20px}
@@ -1353,12 +1353,14 @@ ${P} .split{display:grid;grid-template-columns:1fr 1fr;text-align:center;border-
 ${P} .split>div{padding:8px}
 ${P} .split>div+div{border-left:1px solid var(--ln)}
 ${P} .big{display:block;font:700 20px/26px 'Space Grotesk',system-ui,sans-serif}
-${P} .grid{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:6px;padding:8px 10px;text-align:right;align-items:center;font-weight:600;overflow-wrap:anywhere}
+${P} .grid{display:grid;grid-template-columns:2.7fr .8fr .8fr 1fr;gap:6px;padding:8px 10px;text-align:right;align-items:center;font-weight:600;overflow-wrap:anywhere}
 ${P} .grid>:first-child{text-align:left}
 ${P} .item{border-top:1px solid var(--ln);border-left:3px solid transparent;cursor:pointer}
 ${P} .item.on{border-left-color:var(--ok);background:${UI.emeraldSoft}}
 ${P} .item.on .u,${P} .ok{color:var(--ok)}
 ${P} .u,${P} .link{color:var(--p)}
+${P} .who .row-flex{flex-wrap:wrap;column-gap:5px}
+${P} .who .loc{font-size:11px;padding:1px 4px}
 ${P} .who{display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding:2px 0}
 ${P} .who small+small{margin-top:-4px}
 ${P} button.open{width:15px;height:15px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border:0;background:none}
@@ -1377,6 +1379,8 @@ ${P} footer small{display:block;font-size:13px}
 ${P} #tm-avg,${P} #tm-total{display:flex;align-items:center;justify-content:center;gap:6px;font:700 18px/24px 'Space Grotesk',system-ui,sans-serif}
 ${P} footer img{width:18px;height:18px;object-fit:contain}
 ${P} #tm-resize{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;opacity:.8;background:linear-gradient(135deg,transparent 50%,var(--p) 50%,var(--p) 60%,transparent 60%,transparent 72%,var(--p) 72%,var(--p) 82%,transparent 82%)}
+${P} #tm-rows-grip{position:absolute;bottom:0;left:50%;margin-left:-40px;width:80px;height:12px;cursor:ns-resize}
+${P} #tm-rows-grip::after{content:'';position:absolute;left:18px;right:18px;bottom:3px;height:4px;border-radius:4px;background:var(--p);opacity:.8}
 ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size:12px;text-align:center}
 `;
     $('tm-mode-btn').textContent = dark ? '☀' : '☾';
@@ -1396,7 +1400,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     panel.id = 'tm-kfm-filter-menu';
     panel.innerHTML = `
 <header id="tm-kfm-drag-handle">
-  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v6.7</span></div>
+  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v6.8</span></div>
   <div class="row-flex"><button type="button" id="tm-mode-btn" title="Black / white"></button><button type="button" id="tm-theme-btn"></button><button type="button" id="tm-collapse-btn" title="Collapse"></button></div>
 </header>
 <main id="tm-kfm-body">
@@ -1444,6 +1448,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
       panel.style.left = `${Math.max(0, window.innerWidth - panel.getBoundingClientRect().width - 16)}px`;
     }
     addResizeGrip(panel);
+    addRowsGrip(panel);
     window.addEventListener('resize', () => setScale(panel, prefs.scale));
     makeDraggable(panel, $('tm-kfm-drag-handle'));
     bindPanel(panel);
@@ -1485,6 +1490,38 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
         document.removeEventListener('mousemove', move);
         document.removeEventListener('mouseup', up);
         prefs.pos = { x: parseInt(panel.style.left, 10), y: parseInt(panel.style.top, 10) };
+        save();
+      };
+      document.addEventListener('mousemove', move);
+      document.addEventListener('mouseup', up);
+    });
+  }
+
+  // Drag the bottom bar: longer shows more sellers, shorter shows fewer.
+  function addRowsGrip(panel) {
+    const grip = document.createElement('div');
+    grip.id = 'tm-rows-grip';
+    grip.title = 'Drag to show more or fewer rows, double-click for 5';
+    panel.appendChild(grip);
+    const setRows = (n) => {
+      prefs.rows = Math.min(30, Math.max(1, n));
+      render();
+    };
+    grip.addEventListener('dblclick', () => {
+      setRows(5);
+      save();
+    });
+    grip.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const start = prefs.rows || 5;
+      const rowHeight = ($('tm-rows').querySelector('.item')?.offsetHeight || 70) * prefs.scale;
+      const total = $('tm-rows').querySelectorAll('.item').length;
+      const from = total ? Math.min(start, total) : start;
+      const move = (ev) => setRows(from + Math.round((ev.clientY - e.clientY) / rowHeight));
+      const up = () => {
+        document.removeEventListener('mousemove', move);
+        document.removeEventListener('mouseup', up);
         save();
       };
       document.addEventListener('mousemove', move);
@@ -1593,13 +1630,14 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     return `${all} seller(s) hidden by your stat filters or Ignore 1-10 QTY. Set the stats to Any or untick it.`;
   }
 
-  // Show 3 sellers at a time; the rest scroll.
+  // Show the chosen number of sellers; the rest scroll.
   function fitRows(scrollTop) {
     const list = $('tm-rows');
     list.style.maxHeight = '';
-    const fifth = list.children[2];
-    if (fifth && list.children.length > 3 && fifth.offsetHeight) {
-      list.style.maxHeight = `${fifth.offsetTop + fifth.offsetHeight - list.offsetTop}px`;
+    const count = prefs.rows || 5;
+    const last = list.children[count - 1];
+    if (last && list.children.length > count && last.offsetHeight) {
+      list.style.maxHeight = `${last.offsetTop + last.offsetHeight - list.offsetTop}px`;
     }
     list.scrollTop = scrollTop;
   }
@@ -1652,7 +1690,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
           const stats = l.stats.map((s) => `<small style="display:block;font-weight:400">${escapeHtml(statLabel(s.stat))} +${escapeHtml(s.value)}</small>`).join('');
           const part = pick && pick.qty < l.qty ? `<small style="display:block">buy ${fmt(pick.qty)}</small>` : '';
           return `<div class="grid item${pick ? ' on' : ''}" data-row="${escapeHtml(l.id)}">
-<div class="who"><div class="row-flex"><button type="button" class="link open" data-open="${escapeHtml(l.id)}" title="Show in market table" aria-label="Show in market table"><svg width="15" height="15" viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M27.500 5h14a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-3 0V10.100L24.600 25.600a1.5 1.5 0 0 1-2.1-2.1L37.900 8H27.500a1.5 1.5 0 0 1 0-3zM12.500 8h10a1.5 1.5 0 0 1 0 3h-10C10 11 8 13 8 15.500v20c0 2.5 2 4.500 4.500 4.500h20c2.500 0 4.500-2 4.500-4.500v-10a1.500 1.500 0 0 1 3 0v10c0 4.100-3.400 7.500-7.500 7.500h-20C8.400 43 5 39.600 5 35.500v-20C5 11.400 8.400 8 12.500 8z"/></svg></button><span>${escapeHtml(l.seller)}</span></div><span class="loc">CH${pad(l.ch)} FM${pad(l.fm)}</span>${stats}</div>
+<div class="who"><div class="row-flex"><button type="button" class="link open" data-open="${escapeHtml(l.id)}" title="Show in market table" aria-label="Show in market table"><svg width="15" height="15" viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M27.500 5h14a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-3 0V10.100L24.600 25.600a1.5 1.5 0 0 1-2.1-2.1L37.900 8H27.500a1.5 1.5 0 0 1 0-3zM12.500 8h10a1.5 1.5 0 0 1 0 3h-10C10 11 8 13 8 15.500v20c0 2.5 2 4.500 4.500 4.500h20c2.500 0 4.500-2 4.500-4.500v-10a1.500 1.500 0 0 1 3 0v10c0 4.100-3.400 7.500-7.500 7.500h-20C8.400 43 5 39.600 5 35.500v-20C5 11.400 8.400 8 12.500 8z"/></svg></button><span>${escapeHtml(l.seller)}</span><span class="loc">CH${pad(l.ch)} FM${pad(l.fm)}</span></div>${stats}</div>
 <span>${fmt(l.qty)}${part}</span><span class="u">${fmt(l.unit)}</span><span class="gold">${fmt(pick ? pick.cost : l.bundles * l.price)}</span></div>`;
         })
         .join('') || `<div style="padding:12px;border-top:1px solid var(--ln)"><small>${emptyReason()}</small></div>`;
