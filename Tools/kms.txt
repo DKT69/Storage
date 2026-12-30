@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KuroMS Helper
 // @nameKuroMS Helper
-// @version      5.7
+// @version      5.8
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @run-at       document-start
@@ -20,7 +20,7 @@
 
     function startHelper() {
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.7';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.8';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -128,6 +128,8 @@
             timelapsCooldownMin: DEFAULT_ECHO_COOLDOWN_MIN,
             autoBuffMeEnabled: false,
             keyReverseEnabled: false,
+            potCommandEnabled: false,
+            potCommandText: '',
             theme: 'pixel',
             hotkeys: {
                 f1: makeKeySpec('F1', 'F1', 112, 0),
@@ -173,6 +175,8 @@
                 timelapsCooldownMin: sanitizeCooldownMin(parsed.timelapsCooldownMin, defs.timelapsCooldownMin),
                 autoBuffMeEnabled: Boolean(parsed.autoBuffMeEnabled) && !parsed.keyReverseEnabled,
                 keyReverseEnabled: Boolean(parsed.keyReverseEnabled),
+                potCommandEnabled: Boolean(parsed.potCommandEnabled),
+                potCommandText: typeof parsed.potCommandText === 'string' ? parsed.potCommandText : '',
                 theme: parsed.theme === 'cyber' ? 'cyber' : 'pixel',
                 hotkeys: { ...defs.hotkeys, ...(parsed.hotkeys || {}) },
                 actions: { ...defs.actions, ...(parsed.actions || {}) }
@@ -877,6 +881,45 @@
     });
 
     addBindRow(configPanel, 'MA/WA Pot Key', 'actions', 'maPotKey');
+
+    const potCmdRow = document.createElement('div');
+    potCmdRow.style.cssText = CFG_ROW_CSS;
+    potCmdRow.className = 'km-row';
+    const potCmdLeft = document.createElement('label');
+    potCmdLeft.style.cssText = 'cursor:pointer;display:flex;align-items:center;gap:5px;color:#f1ebe4;font-weight:600;margin:0;white-space:nowrap';
+    const potCmdCheckbox = document.createElement('input');
+    potCmdCheckbox.type = 'checkbox';
+    potCmdCheckbox.style.cssText = 'cursor:pointer;width:12px;height:12px;margin:0;accent-color:#FCEE09';
+    const potCmdLbl = document.createElement('span');
+    potCmdLbl.textContent = 'Typing Command';
+    potCmdLeft.appendChild(potCmdCheckbox);
+    potCmdLeft.appendChild(potCmdLbl);
+    const potCmdInput = document.createElement('input');
+    potCmdInput.type = 'text';
+    potCmdInput.id = 'km-cmd';
+    potCmdInput.maxLength = 70;
+    potCmdInput.placeholder = 'type here';
+    potCmdInput.spellcheck = false;
+    potCmdInput.style.cssText = 'box-sizing:border-box;flex:1;min-width:0;padding:2px 5px;border-radius:5px;border:1px solid rgba(252,238,9,0.35);background:rgba(8,8,10,0.88);color:#f8fafc;font:bold 9.5px monospace;outline:none';
+    potCmdRow.appendChild(potCmdLeft);
+    potCmdRow.appendChild(potCmdInput);
+    configPanel.appendChild(potCmdRow);
+
+    function syncPotCommandControls() {
+        potCmdCheckbox.checked = Boolean(cfg.potCommandEnabled);
+        potCmdInput.value = cfg.potCommandText;
+    }
+    syncPotCommandControls();
+    potCmdCheckbox.addEventListener('change', () => {
+        cfg.potCommandEnabled = potCmdCheckbox.checked;
+        saveConfig(cfg);
+        potCmdCheckbox.blur();
+    });
+    potCmdInput.addEventListener('input', () => {
+        cfg.potCommandText = potCmdInput.value;
+        saveConfig(cfg);
+    });
+
     const maPotCooldownRowObj = addNumberRow(
         configPanel,
         'MA/WA Pot CD (Min)',
@@ -971,6 +1014,7 @@
         maPotCooldownRowObj.input.value = String(cfg.maPotCooldownMin);
         timelapsCooldownRowObj.input.value = String(cfg.timelapsCooldownMin);
         syncBuff3Controls();
+        syncPotCommandControls();
         syncAutoBuffMeVisibility();
         uiScales = { ...DEFAULT_UI_SCALES };
         saveScales();
@@ -1097,6 +1141,7 @@
 #km-cfg .km-row input[inputmode]{width:56px!important}
 #km-cfg .km-row button[data-listening]{background:#232030!important;color:#4ADE80!important}
 #km-cfg [data-km]+.km-row{margin-top:0;border-top-width:2px!important}
+#km-cfg #km-cmd{background:#fff!important;border:2px solid #181622!important;box-shadow:0 2px 0 #181622!important;color:#181622!important;font-size:10.5px!important;text-transform:none!important}
 #km-cfg input[type=checkbox]{accent-color:#22C55E!important}
 #km-cfg [data-km]{background:#232030!important;border:2px solid #181622!important;padding:6px 9px!important}
 #km-cfg [data-km] *{color:#fff!important;font-size:9.5px!important;font-weight:700!important}
@@ -1790,7 +1835,7 @@
         return false;
     }
 
-    async function buffMeSendSequence(isCancelled) {
+    async function buffMeSendSequence(isCancelled, text = BUFF_ME_COMMAND_TEXT) {
         // 第一次 Enter：打开聊天框
         // Take focus off the helper's own checkbox
         if (hud.contains(document.activeElement)) document.activeElement.blur();
@@ -1799,7 +1844,7 @@
         if (isCancelled()) return;
 
         // 输入指令
-        const typed = buffMeTypeText(BUFF_ME_COMMAND_TEXT);
+        const typed = buffMeTypeText(text);
         await sleep(800);
         if (isCancelled()) return;
 
@@ -1986,8 +2031,11 @@
 
     attachFeatureDragHandlers('f3', autoBuffUi.row, triggerAutoBuffF3);
 
+    let maPotToken = 0;
+
     function stopAutoMaPot() {
         autoMaPotRunning = false;
+        maPotToken++;
         if (maPotTicker) {
             clearInterval(maPotTicker);
             maPotTicker = null;
@@ -1997,25 +2045,52 @@
         syncHeaderDot();
     }
 
-    function startAutoMaPot() {
-        stopAutoMaPot();
-        autoMaPotRunning = true;
-        dispatchSingleSpec(cfg.actions.maPotKey);
+    function startMaPotCooldown(token) {
         maPotRemainingSec = getMaPotCooldownSec();
         setBadgeState(autoMaPotUi.badge, true, formatMMSS(maPotRemainingSec));
-        syncHeaderDot();
-
-        let maPotRemainingSecEnd = Date.now() + maPotRemainingSec * 1000;
+        const endsAt = Date.now() + maPotRemainingSec * 1000;
         maPotTicker = setInterval(() => {
-            if (!autoMaPotRunning) return;
-            maPotRemainingSec = Math.ceil((maPotRemainingSecEnd - Date.now()) / 1000);
+            if (!autoMaPotRunning || token !== maPotToken) return;
+            maPotRemainingSec = Math.ceil((endsAt - Date.now()) / 1000);
             if (maPotRemainingSec <= 0) {
-                dispatchSingleSpec(cfg.actions.maPotKey);
-                maPotRemainingSec = getMaPotCooldownSec();
-                maPotRemainingSecEnd = Date.now() + maPotRemainingSec * 1000;
+                clearInterval(maPotTicker);
+                maPotTicker = null;
+                runMaPotCycle(token);
+                return;
             }
             setBadgeState(autoMaPotUi.badge, true, formatMMSS(maPotRemainingSec));
         }, 1000);
+    }
+
+    // Pot key -> (wait 1s -> type the command -> Enter) -> cooldown
+    async function runMaPotCycle(token) {
+        const cancelled = () => !autoMaPotRunning || token !== maPotToken;
+        if (cancelled()) return;
+        dispatchSingleSpec(cfg.actions.maPotKey);
+
+        const text = cfg.potCommandText.trim();
+        if (cfg.potCommandEnabled && text) {
+            setBadgeState(autoMaPotUi.badge, true, 'Wait 1s');
+            await sleep(1000);
+            if (cancelled()) return;
+            setBadgeState(autoMaPotUi.badge, true, 'Typing...');
+            chatBusy = true;
+            try {
+                const sent = await buffMeSendSequence(cancelled, text);
+                if (sent === false) console.warn('[KuroMS Helper] Could not type the command: no chat box');
+            } finally {
+                chatBusy = false;
+            }
+            if (cancelled()) return;
+        }
+        startMaPotCooldown(token);
+    }
+
+    function startAutoMaPot() {
+        stopAutoMaPot();
+        autoMaPotRunning = true;
+        syncHeaderDot();
+        runMaPotCycle(maPotToken);
     }
 
     function toggleAutoMaPotF4() {
@@ -2415,6 +2490,10 @@
 
     keyInterceptor = (e) => {
         if (!e.isTrusted) return; // our own dispatched keys pass straight through
+        if (e.target && e.target.id === 'km-cmd') {
+            e.stopImmediatePropagation();
+            return;
+        }
         const held = sentKeys.get(e.code);
 
         if (e.type === 'keyup') {
