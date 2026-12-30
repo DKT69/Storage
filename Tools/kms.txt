@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KuroMS Helper
 // @nameKuroMS Helper
-// @version      5.8
+// @version      5.9
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @run-at       document-start
@@ -20,7 +20,7 @@
 
     function startHelper() {
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.8';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.9';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -1835,7 +1835,7 @@
         return false;
     }
 
-    async function buffMeSendSequence(isCancelled, text = BUFF_ME_COMMAND_TEXT) {
+    async function buffMeSendSequence(isCancelled) {
         // 第一次 Enter：打开聊天框
         // Take focus off the helper's own checkbox
         if (hud.contains(document.activeElement)) document.activeElement.blur();
@@ -1844,7 +1844,7 @@
         if (isCancelled()) return;
 
         // 输入指令
-        const typed = buffMeTypeText(text);
+        const typed = buffMeTypeText(BUFF_ME_COMMAND_TEXT);
         await sleep(800);
         if (isCancelled()) return;
 
@@ -2033,6 +2033,56 @@
 
     let maPotToken = 0;
 
+    // --- Types like a keyboard: one key at a time into whatever box is open ---
+    const TYPE_KEY_DELAY_MS = 90;
+    // US layout: [character, shifted character, code, keyCode]
+    const PUNCT_KEYS = [
+        ['`', '~', 'Backquote', 192], ['-', '_', 'Minus', 189], ['=', '+', 'Equal', 187],
+        ['[', '{', 'BracketLeft', 219], [']', '}', 'BracketRight', 221], ['\\', '|', 'Backslash', 220],
+        [';', ':', 'Semicolon', 186], ["'", '"', 'Quote', 222], [',', '<', 'Comma', 188],
+        ['.', '>', 'Period', 190], ['/', '?', 'Slash', 191]
+    ];
+
+    function charSpec(ch) {
+        const spec = (code, keyCode, shiftKey = false) => makeKeySpec(ch, code, keyCode, ch.charCodeAt(0), shiftKey);
+        if (/[a-z]/i.test(ch)) return spec(`Key${ch.toUpperCase()}`, ch.toUpperCase().charCodeAt(0), ch !== ch.toLowerCase());
+        if (/[0-9]/.test(ch)) return spec(`Digit${ch}`, ch.charCodeAt(0));
+        const digit = ')!@#$%^&*('.indexOf(ch);
+        if (digit >= 0) return spec(`Digit${digit}`, 48 + digit, true);
+        if (ch === ' ') return spec('Space', 32);
+        const punct = PUNCT_KEYS.find((k) => k[0] === ch || k[1] === ch);
+        return punct ? spec(punct[2], punct[3], punct[1] === ch) : spec('', 0);
+    }
+
+    function typeOneKey(spec) {
+        const active = document.activeElement;
+        const target = active && active !== document.body && !hud.contains(active) ? active : getKeyTarget();
+        const send = (type, keyCode, charCode = 0) => target.dispatchEvent(new KeyboardEvent(type, {
+            key: spec.key, code: spec.code, keyCode, which: keyCode, charCode,
+            shiftKey: spec.shiftKey, bubbles: true, cancelable: true, composed: true
+        }));
+        const downOk = send('keydown', spec.keyCode);
+        const pressOk = spec.key.length === 1 ? send('keypress', spec.charCode, spec.charCode) : true;
+
+        // A script's key events don't fill a normal text field by themselves, so add the character
+        const isField = target.tagName === 'TEXTAREA' || (target.tagName === 'INPUT' && ['text', 'search'].includes(target.type));
+        if (spec.key.length === 1 && downOk && pressOk && (isField || target.isContentEditable)) {
+            document.execCommand('insertText', false, spec.key);
+        }
+        send('keyup', spec.keyCode);
+    }
+
+    async function typeLikeKeyboard(text, isCancelled) {
+        for (const ch of text) {
+            if (isCancelled()) return;
+            typeOneKey(charSpec(ch));
+            await sleep(TYPE_KEY_DELAY_MS);
+        }
+        await sleep(400);
+        if (isCancelled()) return;
+        typeOneKey(makeKeySpec('Enter', 'Enter', 13, 13));
+    }
+
     function stopAutoMaPot() {
         autoMaPotRunning = false;
         maPotToken++;
@@ -2062,7 +2112,7 @@
         }, 1000);
     }
 
-    // Pot key -> (wait 1s -> type the command -> Enter) -> cooldown
+    // Pot key -> (wait 1s -> type key by key -> Enter) -> cooldown
     async function runMaPotCycle(token) {
         const cancelled = () => !autoMaPotRunning || token !== maPotToken;
         if (cancelled()) return;
@@ -2070,14 +2120,14 @@
 
         const text = cfg.potCommandText.trim();
         if (cfg.potCommandEnabled && text) {
-            setBadgeState(autoMaPotUi.badge, true, 'Wait 1s');
-            await sleep(1000);
-            if (cancelled()) return;
-            setBadgeState(autoMaPotUi.badge, true, 'Typing...');
+            // Stop held keys from repeating into the box while it is open
             chatBusy = true;
             try {
-                const sent = await buffMeSendSequence(cancelled, text);
-                if (sent === false) console.warn('[KuroMS Helper] Could not type the command: no chat box');
+                setBadgeState(autoMaPotUi.badge, true, 'Wait 1s');
+                await sleep(1000);
+                if (cancelled()) return;
+                setBadgeState(autoMaPotUi.badge, true, 'Typing...');
+                await typeLikeKeyboard(text, cancelled);
             } finally {
                 chatBusy = false;
             }
