@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         KuroMarket Helper Pro v7.8
+// @name         KuroMarket Helper Pro v7.9
 // @namespace    http://tampermonkey.net/
-// @version      7.8
+// @version      7.9
 // @description  Market listings, favorites, cheapest-seller planner and CH/FM gem cards
 // @match        https://playkuro.com/market*
 // @updateURL    https://raw.githubusercontent.com/DKT69/Storage/refs/heads/main/Tools/m_kms.txt
@@ -1270,10 +1270,60 @@
   }
 
   /* ---------- search ---------- */
-  function runSearch() {
+  const HISTORY_KEY = 'tm_kfm_search_history_v1';
+  const getHistory = () => {
+    const list = readStore(HISTORY_KEY);
+    return Array.isArray(list) ? list.slice(0, 5) : [];
+  };
+
+  function addHistory(query) {
+    const q = String(query || '').trim();
+    if (!q) return;
+    const rest = getHistory().filter((item) => item.toLowerCase() !== q.toLowerCase());
+    writeStore(HISTORY_KEY, [q, ...rest].slice(0, 5));
+  }
+
+  function showHistory(show, typed = '') {
+    const box = $('tm-history');
+    if (!box) return;
+    const list = show ? getHistory().filter((q) => q.toLowerCase().includes(typed.trim().toLowerCase())) : [];
+    box.hidden = !list.length;
+    box.innerHTML = list
+      .map((q) => `<div class="hist"><button type="button" class="pick" data-q="${escapeHtml(q)}">↺ &nbsp;${escapeHtml(q)}</button><button type="button" class="del" data-del="${escapeHtml(q)}" title="Remove from history">✕</button></div>`)
+      .join('');
+  }
+
+  function bindHistory(input) {
+    const box = $('tm-history');
+    input.addEventListener('focus', () => showHistory(true));
+    input.addEventListener('click', () => showHistory(true));
+    input.addEventListener('input', () => showHistory(true, input.value));
+    input.addEventListener('blur', () => showHistory(false));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === 'Escape') showHistory(false);
+    });
+    // Keep focus in the search bar so the list stays open while clicking it.
+    box.addEventListener('mousedown', (e) => e.preventDefault());
+    box.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const button = e.target.closest('button');
+      if (!button) return;
+      if (button.dataset.del !== undefined) {
+        writeStore(HISTORY_KEY, getHistory().filter((q) => q !== button.dataset.del));
+        showHistory(true);
+      } else {
+        prefs.query = input.value = button.dataset.q;
+        showHistory(false);
+        runSearch();
+      }
+    });
+  }
+
+  function runSearch(fromAuto) {
     const pageInput = document.querySelector(SEARCH_INPUT_SELECTOR);
     if (pageInput) setReactInputValue(pageInput, prefs.query);
     save();
+    if (!fromAuto) addHistory(prefs.query);
     // Give React a moment to take the new text before submitting.
     setTimeout(() => {
       const button = document.querySelector(SEARCH_BTN_SELECTOR);
@@ -1288,7 +1338,7 @@
     clearInterval(tickTimer);
     nextRefreshAt = Date.now() + AUTO_REFRESH_MS;
     if (prefs.autoRefresh) {
-      autoTimer = setTimeout(runSearch, AUTO_REFRESH_MS);
+      autoTimer = setTimeout(() => runSearch(true), AUTO_REFRESH_MS);
       tickTimer = setInterval(tick, 500);
     }
     tick();
@@ -1432,6 +1482,12 @@ ${P} #tm-tab-favorite{gap:6px;max-height:196px;overflow-y:auto;scrollbar-width:t
 ${P} .fav{flex-shrink:0}
 ${P} .fav .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ${P} input::placeholder{color:var(--mu);opacity:1}
+${P} .box:has(#tm-tab-search){overflow:visible}
+${P} #tm-history{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:5;padding:4px 0;background:var(--field);border:1px solid var(--edge);border-radius:8px;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+${P} .hist{display:flex;align-items:center;padding-right:6px}
+${P} .hist:hover{background:var(--low)}
+${P} .hist .pick{flex:1;text-align:left;padding:6px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+${P} .hist .del{width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:12px}
 ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size:12px;text-align:center}
 `;
     $('tm-mode-btn').textContent = dark ? '☀' : '☾';
@@ -1451,7 +1507,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     panel.id = 'tm-kfm-filter-menu';
     panel.innerHTML = `
 <header id="tm-kfm-drag-handle">
-  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v7.8</span></div>
+  <div class="row-flex"><h1>KuroMarket Helper Pro</h1><span class="ver">v7.9</span></div>
   <div class="row-flex"><button type="button" id="tm-mode-btn" title="Black / white"></button><button type="button" id="tm-theme-btn"></button><button type="button" id="tm-collapse-btn" title="Collapse"></button></div>
 </header>
 <main id="tm-kfm-body">
@@ -1459,7 +1515,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     <div class="tabs"><button type="button" class="tab" data-tab="search">Market Stock Search</button><button type="button" class="tab" data-tab="favorite">★ Favorite (<span id="tm-fav-count">0</span>)</button></div>
     <div class="box">
       <div class="pad" id="tm-tab-search">
-        <div class="find"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="tm-panel-search" type="search" autocomplete="off" placeholder="Item Name or ID, e.g. AbsoLab" value="${escapeHtml(prefs.query)}"></div>
+        <div class="find"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="tm-panel-search" type="search" autocomplete="off" placeholder="Item Name or ID, e.g. AbsoLab" value="${escapeHtml(prefs.query)}"><div id="tm-history" hidden></div></div>
         <div class="btns"><button type="button" class="go" id="tm-search-btn">Search</button><button type="button" class="sec" id="tm-search-reset">Reset</button></div>
         <div class="opts">
           <fieldset><legend>Scroll Options</legend>
@@ -1499,6 +1555,7 @@ ${P} #tm-flash{padding:5px 12px;background:var(--field);color:var(--g);font-size
     window.addEventListener('resize', () => keepInView(panel));
     makeDraggable(panel, $('tm-kfm-drag-handle'));
     bindPanel(panel);
+    bindHistory($('tm-panel-search'));
     render();
     restartAuto();
   }
