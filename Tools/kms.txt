@@ -1,13 +1,16 @@
 // ==UserScript==
 // @name         KuroMS Helper
 // @nameKuroMS Helper
-// @version      6.1
+// @version      6.2
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @run-at       document-start
 // @connect      127.0.0.1
 // @connect      localhost
 // @connect      ipinfo.io
+// @connect      api.country.is
+// @connect      www.cloudflare.com
+// @connect      ipwho.is
 // ==/UserScript==
 
 (function () {
@@ -21,7 +24,7 @@
 
     function startHelper() {
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '6.1';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '6.2';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -1734,29 +1737,61 @@
         }).catch(() => {});
     }
 
-    // Public IP and country code, looked up on ipinfo.io
-    function refreshPublicIp() {
-        const fail = () => { ipLine.textContent = 'IP : unavailable'; };
-        if (typeof GM_xmlhttpRequest !== 'function') {
-            fail();
-            return;
+    // Public IP and country code: sources are tried in order until one answers
+    const fromJson = (countryField) => (text) => {
+        const j = JSON.parse(text);
+        return { ip: j.ip, country: j[countryField] };
+    };
+    const IP_SOURCES = [
+        { url: 'https://ipinfo.io/json', parse: fromJson('country') },
+        { url: 'https://api.country.is/', parse: fromJson('country') },
+        {
+            url: 'https://www.cloudflare.com/cdn-cgi/trace',
+            parse: (text) => ({ ip: (text.match(/^ip=(.+)$/m) || [])[1], country: (text.match(/^loc=(.+)$/m) || [])[1] })
+        },
+        { url: 'https://ipwho.is/', parse: fromJson('country_code') }
+    ];
+
+    // Tampermonkey request first, then the browser's own fetch
+    function getText(url) {
+        const viaFetch = () => {
+            const abort = new AbortController();
+            const timer = setTimeout(() => abort.abort(), 5000);
+            return fetch(url, { cache: 'no-store', signal: abort.signal })
+                .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
+                .finally(() => clearTimeout(timer));
+        };
+        if (typeof GM_xmlhttpRequest !== 'function') return viaFetch();
+        return new Promise((resolve, reject) => {
+            const fail = () => reject(new Error('request failed'));
+            GM_xmlhttpRequest({
+                method: 'GET',
+                url,
+                timeout: 5000,
+                onload: (r) => (r.status >= 400 ? fail() : resolve(r.responseText)),
+                onerror: fail,
+                ontimeout: fail,
+                onabort: fail
+            });
+        }).catch(viaFetch);
+    }
+
+    let ipRetryTimer = null;
+
+    async function refreshPublicIp() {
+        clearTimeout(ipRetryTimer);
+        for (const source of IP_SOURCES) {
+            try {
+                const { ip, country } = source.parse(await getText(source.url));
+                if (!ip) throw new Error('no IP in the answer');
+                ipLine.textContent = `IP : ${ip} - ${country || '??'}`;
+                return;
+            } catch (err) {
+                console.warn(`[KuroMS Helper] IP lookup failed: ${source.url}`, err);
+            }
         }
-        GM_xmlhttpRequest({
-            method: 'GET',
-            url: 'https://ipinfo.io/json',
-            timeout: 5000,
-            onload: (r) => {
-                try {
-                    const info = JSON.parse(r.responseText);
-                    if (!info.ip) throw new Error('no ip');
-                    ipLine.textContent = `IP : ${info.ip} - ${info.country || '??'}`;
-                } catch {
-                    fail();
-                }
-            },
-            onerror: fail,
-            ontimeout: fail
-        });
+        ipLine.textContent = 'IP : unavailable';
+        ipRetryTimer = setTimeout(refreshPublicIp, 60 * 1000);
     }
     refreshPublicIp();
     setInterval(refreshPublicIp, 5 * 60 * 1000);
