@@ -1,12 +1,13 @@
 // ==UserScript==
 // @name         KuroMS Helper
 // @nameKuroMS Helper
-// @version      6.0
+// @version      6.1
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @run-at       document-start
 // @connect      127.0.0.1
 // @connect      localhost
+// @connect      ipinfo.io
 // ==/UserScript==
 
 (function () {
@@ -20,7 +21,7 @@
 
     function startHelper() {
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '6.0';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '6.1';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -371,6 +372,14 @@
 
     titleWrap.appendChild(dot);
     titleWrap.appendChild(titleLabel);
+    titleWrap.style.flexWrap = 'wrap';
+    titleWrap.style.rowGap = '3px';
+
+    const ipLine = document.createElement('div');
+    ipLine.id = 'km-ip';
+    ipLine.textContent = 'IP : loading...';
+    ipLine.style.cssText = 'flex-basis:100%;font:700 9px monospace;letter-spacing:0;color:#34d399;white-space:nowrap';
+    titleWrap.appendChild(ipLine);
 
     const headerBtnsWrap = document.createElement('div');
     headerBtnsWrap.style.cssText = 'display:flex;align-items:center;gap:4px;';
@@ -1071,7 +1080,7 @@
 #km-head,#km-body,#km-head button,#km-body *{font-family:Rajdhani,'Arial Narrow',sans-serif!important}
 #km-head>div:first-child{font-family:Rajdhani,'Arial Narrow',sans-serif!important;font-size:13px!important;letter-spacing:1px!important}
 #km-head>div:first-child span:first-child{background:#00F0FF!important;box-shadow:none!important}
-#km-head>div:first-child span:last-child{background:none!important;-webkit-text-fill-color:#FCEE09!important;color:#FCEE09!important}
+#km-head>div:first-child span:nth-child(2){background:none!important;-webkit-text-fill-color:#FCEE09!important;color:#FCEE09!important}
 #km-head button{width:auto!important;min-width:19px;padding:0 4px!important;font-weight:700!important;font-size:11px!important}
 #km-hud [data-km]{font-size:11.5px!important;font-weight:700!important;letter-spacing:0!important}
 #km-hud [data-km] *{font-weight:700!important;font-size:11.5px!important}
@@ -1093,7 +1102,7 @@
 #km-head.km-closed{border-bottom:0!important;padding-bottom:1px!important}
 #km-head>div:first-child,#km-head>div:first-child span{font-family:'Press Start 2P',monospace!important;font-size:8.5px!important;text-transform:uppercase}
 #km-head>div:first-child span:first-child{border:2px solid #181622;width:8px!important;height:8px!important;box-sizing:border-box}
-#km-head>div:first-child span:last-child{background:none!important;-webkit-text-fill-color:#181622!important}
+#km-head>div:first-child span:nth-child(2){background:none!important;-webkit-text-fill-color:#181622!important}
 #km-hud button{background:#ECE9F4!important;color:#181622!important;border:2px solid #181622!important;box-shadow:inset -1px -1px 0 #B5AFC4,inset 1px 1px 0 #fff!important}
 #km-hud button:active{transform:translate(1px,1px)}
 #km-head button,#km-cfg>div:first-child button{width:24px!important;height:24px!important}
@@ -1142,6 +1151,7 @@
 #km-cfg .km-row button[data-listening]{background:#232030!important;color:#4ADE80!important}
 #km-cfg [data-km]+.km-row{margin-top:0;border-top-width:2px!important}
 #km-cfg #km-cmd{background:#fff!important;border:2px solid #181622!important;box-shadow:0 2px 0 #181622!important;color:#181622!important;font-size:10.5px!important;text-transform:none!important}
+#km-hud #km-ip{color:#15803D!important;font-size:9px!important;font-weight:700!important}
 #km-cfg input[type=checkbox]{accent-color:#22C55E!important}
 #km-cfg [data-km]{background:#232030!important;border:2px solid #181622!important;padding:6px 9px!important}
 #km-cfg [data-km] *{color:#fff!important;font-size:9.5px!important;font-weight:700!important}
@@ -1155,7 +1165,7 @@
 #km-head{padding:1px 0 5px!important}
 #km-head>div:first-child{gap:5px!important}
 #km-head>div:first-child span:first-child{width:11px!important;height:11px!important;flex-shrink:0}
-#km-head>div:first-child span:last-child{font-size:8px!important;line-height:11px!important;display:block;padding-top:1px;white-space:nowrap}
+#km-head>div:first-child span:nth-child(2){font-size:8px!important;line-height:11px!important;display:block;padding-top:1px;white-space:nowrap}
 #km-head button{width:22px!important;height:22px!important;padding:0!important;min-width:22px!important}
 #km-grid{gap:6px!important}
 #km-grid>[data-km]{height:64px;padding:5px 3px 4px 5px!important}
@@ -1724,6 +1734,33 @@
         }).catch(() => {});
     }
 
+    // Public IP and country code, looked up on ipinfo.io
+    function refreshPublicIp() {
+        const fail = () => { ipLine.textContent = 'IP : unavailable'; };
+        if (typeof GM_xmlhttpRequest !== 'function') {
+            fail();
+            return;
+        }
+        GM_xmlhttpRequest({
+            method: 'GET',
+            url: 'https://ipinfo.io/json',
+            timeout: 5000,
+            onload: (r) => {
+                try {
+                    const info = JSON.parse(r.responseText);
+                    if (!info.ip) throw new Error('no ip');
+                    ipLine.textContent = `IP : ${info.ip} - ${info.country || '??'}`;
+                } catch {
+                    fail();
+                }
+            },
+            onerror: fail,
+            ontimeout: fail
+        });
+    }
+    refreshPublicIp();
+    setInterval(refreshPublicIp, 5 * 60 * 1000);
+
     sendHeartbeat();
     setInterval(sendHeartbeat, HEARTBEAT_INTERVAL_MS);
 
@@ -1910,7 +1947,7 @@
             held().forEach(([, spec, badge]) => {
                 dispatchKeySpec('keydown', spec, false);
                 if (Number(spec.charCode) > 0) dispatchKeySpec('keypress', spec, false);
-                setBadgeState(badge, true);
+                setBadgeState(badge, true, runTimeText(badge));
             });
         }, HOLD_PAUSE_MS);
     }
@@ -1940,12 +1977,38 @@
         }
     }
 
+    // --- How long Auto MT / Auto ST has been on, 0:00:00 to 23:59:59 ---
+    const runTimers = new Map(); // badge -> { startedAt, ticker }
+
+    function runTimeText(badge) {
+        const timer = runTimers.get(badge);
+        const total = timer ? Math.floor((Date.now() - timer.startedAt) / 1000) % 86400 : 0;
+        return `${Math.floor(total / 3600)}:${formatMMSS(total % 3600).padStart(5, '0')}`;
+    }
+
+    function syncRunTimer(badge, running) {
+        const old = runTimers.get(badge);
+        if (old) clearInterval(old.ticker);
+        runTimers.delete(badge);
+        if (!running) {
+            setBadgeState(badge, false);
+            return;
+        }
+        const timer = { startedAt: Date.now() };
+        runTimers.set(badge, timer);
+        setBadgeState(badge, true, runTimeText(badge));
+        timer.ticker = setInterval(() => {
+            const text = holdPaused ? 'Paused' : runTimeText(badge);
+            if (badge.textContent !== text) setBadgeState(badge, true, text);
+        }, 250);
+    }
+
     function setAutoMt(running, disablePeer = true) {
         autoMtRunning = Boolean(running);
         if (autoMtRunning && disablePeer && autoStRunning) {
             setAutoSt(false, false);
         }
-        setBadgeState(autoMtUi.badge, autoMtRunning);
+        syncRunTimer(autoMtUi.badge, autoMtRunning);
         if (autoMtRunning) {
             stopHoldingSpec(xHoldTimer, () => { xHoldTimer = null; }, activeMtSpec, () => { activeMtSpec = null; });
             startHoldingSpec(
@@ -1971,7 +2034,7 @@
         if (autoStRunning && disablePeer && autoMtRunning) {
             setAutoMt(false, false);
         }
-        setBadgeState(autoStUi.badge, autoStRunning);
+        syncRunTimer(autoStUi.badge, autoStRunning);
         if (autoStRunning) {
             stopHoldingSpec(cHoldTimer, () => { cHoldTimer = null; }, activeStSpec, () => { activeStSpec = null; });
             startHoldingSpec(
