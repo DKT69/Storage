@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KuroMS Helper
 // @nameKuroMS Helper
-// @version      5.9
+// @version      6.0
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @run-at       document-start
@@ -20,7 +20,7 @@
 
     function startHelper() {
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '5.9';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '6.0';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -1190,6 +1190,34 @@
         e.stopPropagation();
         configPanel.scrollTop += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
     }, { passive: false });
+
+    // --- Keep the game focused while the helper is clicked ---
+    let gameFocusEl = null;
+    const needsFocus = (el) => el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type === 'text');
+
+    hud.addEventListener('mousedown', (e) => {
+        const active = document.activeElement;
+        if (active && active !== document.body && !hud.contains(active)) gameFocusEl = active;
+        // Text boxes and the theme list need focus; the config scrollbar needs its default action
+        if (needsFocus(e.target) || e.target === configPanel) return;
+        e.preventDefault();
+        if (active && hud.contains(active)) active.blur();
+    }, true);
+
+    // The game never hears about clicks on the helper
+    ['pointerdown', 'pointerup', 'mousedown', 'click', 'dblclick'].forEach((type) => {
+        hud.addEventListener(type, (e) => e.stopPropagation());
+    });
+
+    // After typing in a helper box or picking a theme, hand focus back to the game
+    hud.addEventListener('focusout', (e) => {
+        if (e.relatedTarget) return;
+        setTimeout(() => {
+            if (document.activeElement && document.activeElement !== document.body) return;
+            const target = gameFocusEl && gameFocusEl.isConnected ? gameFocusEl : getKeyTarget();
+            target.focus({ preventScroll: true });
+        }, 0);
+    });
 
     featureContainer.id = 'km-grid';
     configPanel.id = 'km-cfg';
@@ -2542,6 +2570,7 @@
         if (!e.isTrusted) return; // our own dispatched keys pass straight through
         if (e.target && e.target.id === 'km-cmd') {
             e.stopImmediatePropagation();
+            if (e.type === 'keyup' && e.key === 'Enter') e.target.blur();
             return;
         }
         const held = sentKeys.get(e.code);
