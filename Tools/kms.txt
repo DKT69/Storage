@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KuroMS Helper
 // @nameKuroMS Helper
-// @version      6.3
+// @version      6.4
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @run-at       document-start
@@ -24,7 +24,7 @@
 
     function startHelper() {
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '6.3';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '6.4';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -127,6 +127,11 @@
         return name || fallback;
     }
 
+    function cleanFontSize(value, fallback, min, max) {
+        const n = parseFloat(value);
+        return Number.isFinite(n) ? Math.round(Math.min(max, Math.max(min, n)) * 10) / 10 : fallback;
+    }
+
     function getDefaultConfig() {
         return {
             buffDelay1To2Sec: 3.5,
@@ -141,6 +146,8 @@
             potCommandText: '',
             font1: 'Silkscreen',
             font2: 'Press Start 2P',
+            size1: 10,
+            size2: 8,
             theme: 'pixel',
             hotkeys: {
                 f1: makeKeySpec('F1', 'F1', 112, 0),
@@ -190,6 +197,8 @@
                 potCommandText: typeof parsed.potCommandText === 'string' ? parsed.potCommandText : '',
                 font1: cleanFontName(parsed.font1, defs.font1),
                 font2: cleanFontName(parsed.font2, defs.font2),
+                size1: cleanFontSize(parsed.size1, defs.size1, 7, 16),
+                size2: cleanFontSize(parsed.size2, defs.size2, 6, 14),
                 theme: parsed.theme === 'cyber' ? 'cyber' : 'pixel',
                 hotkeys: { ...defs.hotkeys, ...(parsed.hotkeys || {}) },
                 actions: { ...defs.actions, ...(parsed.actions || {}) }
@@ -1020,33 +1029,64 @@
     configPanel.appendChild(themeSelect);
 
     // --- Pixel theme fonts: any Google Fonts name. Fonts 1 = text, Fonts 2 = headings ---
-    function addFontRow(label, field, fallback) {
+    const fontSectionLabel = document.createElement('div');
+    fontSectionLabel.textContent = 'FONTS';
+    fontSectionLabel.className = 'km-sec';
+    fontSectionLabel.style.cssText = 'font-size:8.5px;font-weight:700;color:#00F0FF;letter-spacing:0.4px;margin-top:3px;';
+    configPanel.appendChild(fontSectionLabel);
+
+    // Table columns: which font | size | Google Fonts name
+    function addFontTableRow(cells) {
         const row = document.createElement('div');
         row.style.cssText = CFG_ROW_CSS;
+        row.style.display = 'grid';
+        row.style.gridTemplateColumns = '34% 18% 1fr';
         row.className = 'km-row';
-        const lbl = document.createElement('span');
-        lbl.textContent = label;
-        lbl.style.cssText = 'color:#f1ebe4;font-weight:600;white-space:nowrap';
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.className = 'km-text';
-        input.spellcheck = false;
+        cells.forEach((cell) => row.appendChild(cell));
+        configPanel.appendChild(row);
+    }
+
+    function textCell(text) {
+        const cell = document.createElement('span');
+        cell.textContent = text;
+        cell.style.cssText = 'color:#f1ebe4;font-weight:600;white-space:nowrap';
+        return cell;
+    }
+
+    function addFontRow(label, field, fallback, sizeField, sizeFallback, min, max) {
+        const makeInput = (className) => {
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = className;
+            input.spellcheck = false;
+            input.style.cssText = 'box-sizing:border-box;width:100%;min-width:0;padding:2px 5px;border-radius:5px;border:1px solid rgba(252,238,9,0.35);background:rgba(8,8,10,0.88);color:#f8fafc;font:bold 9.5px monospace;outline:none';
+            return input;
+        };
+        const size = makeInput('km-text km-size');
+        size.inputMode = 'decimal';
+        size.title = `Size in px, ${min} to ${max}`;
+        const input = makeInput('km-text');
         input.placeholder = fallback;
-        input.value = cfg[field];
-        input.style.cssText = 'box-sizing:border-box;width:160px;padding:2px 5px;border-radius:5px;border:1px solid rgba(252,238,9,0.35);background:rgba(8,8,10,0.88);color:#f8fafc;font:bold 9.5px monospace;outline:none';
-        input.addEventListener('change', () => {
-            cfg[field] = cleanFontName(input.value, fallback);
+        const sync = () => {
+            size.value = cfg[sizeField];
             input.value = cfg[field];
+        };
+        const commit = () => {
+            cfg[field] = cleanFontName(input.value, fallback);
+            cfg[sizeField] = cleanFontSize(size.value, sizeFallback, min, max);
+            sync();
             saveConfig(cfg);
             applyTheme();
-        });
-        row.appendChild(lbl);
-        row.appendChild(input);
-        configPanel.appendChild(row);
-        return { input, sync: () => { input.value = cfg[field]; } };
+        };
+        input.addEventListener('change', commit);
+        size.addEventListener('change', commit);
+        sync();
+        addFontTableRow([textCell(label), size, input]);
+        return { input, sync };
     }
-    const font1Row = addFontRow('Fonts 1', 'font1', 'Silkscreen');
-    const font2Row = addFontRow('Fonts 2', 'font2', 'Press Start 2P');
+    addFontTableRow([textCell('Text'), textCell('Size'), textCell('Font name')]);
+    const font1Row = addFontRow('Fonts 1', 'font1', 'Silkscreen', 'size1', 10, 7, 16);
+    const font2Row = addFontRow('Fonts 2', 'font2', 'Press Start 2P', 'size2', 8, 6, 14);
 
     // Built-in fonts need no link; any other name is loaded from Google Fonts
     const fontLinks = new Map();
@@ -1083,7 +1123,23 @@
     function pixelCssWithFonts() {
         loadGoogleFont(cfg.font1, font1Row.input);
         loadGoogleFont(cfg.font2, font2Row.input);
-        return PIXEL_CSS
+        // Scale each rule's text by its font's size, and widen the panel so bigger text still fits
+        const ratio1 = cfg.size1 / 10;
+        const ratio2 = cfg.size2 / 8;
+        const grow = Math.max(1, ratio1);
+        const hudWidth = Math.round(Math.max(224 * grow, 15 * cfg.size2 + 104));
+        const scaled = (n, ratio) => `${Math.round(n * ratio * 10) / 10}px`;
+        const sized = PIXEL_CSS.split('\n').map((rule) => {
+            const heading = rule.includes("'Press Start 2P'") || rule.includes('span:nth-child(2){font-size');
+            return rule.replace(/(font-size|line-height):([\d.]+)px/g, (m, prop, n) => `${prop}:${scaled(Number(n), heading ? ratio2 : ratio1)}`);
+        }).join('\n') + `
+#km-cfg>div:nth-child(2){font-size:${scaled(9, ratio1)}!important}
+#km-hud{width:${hudWidth}px!important}
+#km-grid>[data-km]{height:${Math.round(64 * grow)}px}
+#km-cfg{left:${hudWidth + 6}px!important;width:${Math.round(330 * grow)}px!important}
+#km-cfg .km-size{text-align:center}
+`;
+        return sized
             .split('font-family:Silkscreen,monospace').join(`font-family:'${cfg.font1}',Silkscreen,monospace`)
             .split("font-family:'Press Start 2P',monospace").join(`font-family:'${cfg.font2}','Press Start 2P',monospace`);
     }
@@ -2747,7 +2803,7 @@
 
     keyInterceptor = (e) => {
         if (!e.isTrusted) return; // our own dispatched keys pass straight through
-        if (e.target && (e.target.id === 'km-cmd' || e.target.className === 'km-text')) {
+        if (e.target && (e.target.id === 'km-cmd' || e.target.classList.contains('km-text'))) {
             e.stopImmediatePropagation();
             if (e.type === 'keyup' && e.key === 'Enter') e.target.blur();
             return;
