@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KuroMS Helper
 // @nameKuroMS Helper
-// @version      6.2
+// @version      6.3
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @run-at       document-start
@@ -24,7 +24,7 @@
 
     function startHelper() {
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '6.2';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '6.3';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -122,6 +122,11 @@
         return fallback;
     }
 
+    function cleanFontName(value, fallback) {
+        const name = String(value || '').replace(/[^A-Za-z0-9 ]/g, '').trim().slice(0, 40);
+        return name || fallback;
+    }
+
     function getDefaultConfig() {
         return {
             buffDelay1To2Sec: 3.5,
@@ -134,6 +139,8 @@
             keyReverseEnabled: false,
             potCommandEnabled: false,
             potCommandText: '',
+            font1: 'Silkscreen',
+            font2: 'Press Start 2P',
             theme: 'pixel',
             hotkeys: {
                 f1: makeKeySpec('F1', 'F1', 112, 0),
@@ -181,6 +188,8 @@
                 keyReverseEnabled: Boolean(parsed.keyReverseEnabled),
                 potCommandEnabled: Boolean(parsed.potCommandEnabled),
                 potCommandText: typeof parsed.potCommandText === 'string' ? parsed.potCommandText : '',
+                font1: cleanFontName(parsed.font1, defs.font1),
+                font2: cleanFontName(parsed.font2, defs.font2),
                 theme: parsed.theme === 'cyber' ? 'cyber' : 'pixel',
                 hotkeys: { ...defs.hotkeys, ...(parsed.hotkeys || {}) },
                 actions: { ...defs.actions, ...(parsed.actions || {}) }
@@ -1010,6 +1019,75 @@
     configPanel.appendChild(themeSectionLabel);
     configPanel.appendChild(themeSelect);
 
+    // --- Pixel theme fonts: any Google Fonts name. Fonts 1 = text, Fonts 2 = headings ---
+    function addFontRow(label, field, fallback) {
+        const row = document.createElement('div');
+        row.style.cssText = CFG_ROW_CSS;
+        row.className = 'km-row';
+        const lbl = document.createElement('span');
+        lbl.textContent = label;
+        lbl.style.cssText = 'color:#f1ebe4;font-weight:600;white-space:nowrap';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'km-text';
+        input.spellcheck = false;
+        input.placeholder = fallback;
+        input.value = cfg[field];
+        input.style.cssText = 'box-sizing:border-box;width:160px;padding:2px 5px;border-radius:5px;border:1px solid rgba(252,238,9,0.35);background:rgba(8,8,10,0.88);color:#f8fafc;font:bold 9.5px monospace;outline:none';
+        input.addEventListener('change', () => {
+            cfg[field] = cleanFontName(input.value, fallback);
+            input.value = cfg[field];
+            saveConfig(cfg);
+            applyTheme();
+        });
+        row.appendChild(lbl);
+        row.appendChild(input);
+        configPanel.appendChild(row);
+        return { input, sync: () => { input.value = cfg[field]; } };
+    }
+    const font1Row = addFontRow('Fonts 1', 'font1', 'Silkscreen');
+    const font2Row = addFontRow('Fonts 2', 'font2', 'Press Start 2P');
+
+    // Built-in fonts need no link; any other name is loaded from Google Fonts
+    const fontLinks = new Map();
+    function loadGoogleFont(name, input) {
+        input.title = 'Type the name exactly as on Google Fonts, then press Enter';
+        input.style.outline = 'none';
+        if (name === 'Silkscreen' || name === 'Press Start 2P') return;
+        const markFailed = () => {
+            input.title = `Could not load "${name}" from Google Fonts`;
+            input.style.outline = '2px solid #f43f5e';
+        };
+        const known = fontLinks.get(name);
+        if (known) {
+            if (known.dataset.failed) markFailed();
+            return;
+        }
+        const base = `https://fonts.googleapis.com/css2?family=${name.replace(/ /g, '+')}`;
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.onerror = () => {
+            // Some fonts have no bold weight: ask again for the regular one only
+            if (link.href.includes(':wght')) {
+                link.href = `${base}&display=swap`;
+                return;
+            }
+            link.dataset.failed = '1';
+            markFailed();
+        };
+        link.href = `${base}:wght@400;700&display=swap`;
+        fontLinks.set(name, link);
+        document.head.appendChild(link);
+    }
+
+    function pixelCssWithFonts() {
+        loadGoogleFont(cfg.font1, font1Row.input);
+        loadGoogleFont(cfg.font2, font2Row.input);
+        return PIXEL_CSS
+            .split('font-family:Silkscreen,monospace').join(`font-family:'${cfg.font1}',Silkscreen,monospace`)
+            .split("font-family:'Press Start 2P',monospace").join(`font-family:'${cfg.font2}','Press Start 2P',monospace`);
+    }
+
     const resetCfgBtn = makeActionBtn('Reset Defaults', '#3f3946');
     resetCfgBtn.style.width = '100%';
     resetCfgBtn.style.marginTop = '2px';
@@ -1027,6 +1105,8 @@
         timelapsCooldownRowObj.input.value = String(cfg.timelapsCooldownMin);
         syncBuff3Controls();
         syncPotCommandControls();
+        font1Row.sync();
+        font2Row.sync();
         syncAutoBuffMeVisibility();
         uiScales = { ...DEFAULT_UI_SCALES };
         saveScales();
@@ -1153,7 +1233,8 @@
 #km-cfg .km-row input[inputmode]{width:56px!important}
 #km-cfg .km-row button[data-listening]{background:#232030!important;color:#4ADE80!important}
 #km-cfg [data-km]+.km-row{margin-top:0;border-top-width:2px!important}
-#km-cfg #km-cmd{background:#fff!important;border:2px solid #181622!important;box-shadow:0 2px 0 #181622!important;color:#181622!important;font-size:10.5px!important;text-transform:none!important}
+#km-cfg select+.km-row{margin-top:0;border-top-width:2px!important}
+#km-cfg #km-cmd,#km-cfg .km-text{background:#fff!important;border:2px solid #181622!important;box-shadow:0 2px 0 #181622!important;color:#181622!important;font-size:10.5px!important;text-transform:none!important}
 #km-hud #km-ip{color:#15803D!important;font-size:9px!important;font-weight:700!important}
 #km-cfg input[type=checkbox]{accent-color:#22C55E!important}
 #km-cfg [data-km]{background:#232030!important;border:2px solid #181622!important;padding:6px 9px!important}
@@ -1319,7 +1400,7 @@
 
     function applyTheme() {
         const pixel = cfg.theme !== 'cyber';
-        theme.textContent = pixel ? PIXEL_CSS : CYBER_CSS;
+        theme.textContent = pixel ? pixelCssWithFonts() : CYBER_CSS;
         (pixel ? pixelCfgOrder() : cyberCfgOrder).forEach((el) => configPanel.appendChild(el));
         themeSelect.value = pixel ? 'pixel' : 'cyber';
         applyScale();
@@ -2666,7 +2747,7 @@
 
     keyInterceptor = (e) => {
         if (!e.isTrusted) return; // our own dispatched keys pass straight through
-        if (e.target && e.target.id === 'km-cmd') {
+        if (e.target && (e.target.id === 'km-cmd' || e.target.className === 'km-text')) {
             e.stopImmediatePropagation();
             if (e.type === 'keyup' && e.key === 'Enter') e.target.blur();
             return;
