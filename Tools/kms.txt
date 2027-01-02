@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KuroMS Helper
 // @nameKuroMS Helper
-// @version      6.4
+// @version      6.5
 // @match        https://play.playkuro.com/*
 // @grant        GM_xmlhttpRequest
 // @run-at       document-start
@@ -24,7 +24,7 @@
 
     function startHelper() {
 
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '6.4';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '6.5';
 
     const MINIMAP_STORAGE_KEY = 'kuroms_minimap_box_v1';
     const CLICK_STORAGE_KEY = 'kuroms_click_box_v1';
@@ -1954,6 +1954,32 @@
         advToggleBtn.textContent = advancedCollapsed ? '+' : '−';
     });
 
+    // --- Remember where the panel was last dragged ---
+    const HUD_POS_KEY = 'kuroms_hud_pos_v1';
+
+    function restoreHudPosition() {
+        try {
+            const pos = JSON.parse(localStorage.getItem(HUD_POS_KEY));
+            if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
+            // Keep part of the panel on screen if the window is now smaller
+            hud.style.left = `${Math.max(0, Math.min(pos.x, window.innerWidth - 80))}px`;
+            hud.style.top = `${Math.max(0, Math.min(pos.y, window.innerHeight - 40))}px`;
+        } catch {
+            // keep the default position
+        }
+    }
+
+    function saveHudPosition() {
+        try {
+            localStorage.setItem(HUD_POS_KEY, JSON.stringify({ x: parseFloat(hud.style.left), y: parseFloat(hud.style.top) }));
+        } catch {
+            // ignore
+        }
+    }
+
+    restoreHudPosition();
+    window.addEventListener('resize', restoreHudPosition);
+
     let hudDrag = null;
     const interactiveRows = [
         autoMtUi.row,
@@ -3004,6 +3030,7 @@
             const ny = Math.min(maxY, Math.max(0, e.clientY - hudDrag.offsetY));
             hud.style.left = `${Math.round(nx)}px`;
             hud.style.top = `${Math.round(ny)}px`;
+            hudDrag.moved = true;
             return;
         }
 
@@ -3039,6 +3066,7 @@
             rowReorderDrag = null;
         }
 
+        if (hudDrag && hudDrag.moved) saveHudPosition();
         hudDrag = null;
         if (!activeDrag) return;
         if (activeDrag.target === 'map') {
